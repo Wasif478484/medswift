@@ -1,0 +1,24 @@
+/* Component tokens: the narrow surface components style against. */
+
+:root {
+  --button-bg: var(--brand);
+  --button-bg-hover: var(--brand-deep);
+  --button-fg: var(--on-brand);
+  --button-ink-bg: var(--ink);
+  --button-ink-fg: var(--on-ink);
+  --button-light-bg: var(--fixed-white);
+  --button-light-fg: var(--on-fixed-white);
+  --card-bg: var(--surface);
+  --card-border: var(--line);
+  --modal-bg: var(--paper);
+  --mark-plus: var(--fixed-white);
+  --mark-swift: var(--color-swift-red);
+  --mark-white: var(--fixed-white);
+  --toast-ok: var(--color-live-soft);
+  --rx-paper-bg: var(--color-paper-rx);
+  --rx-paper-back: var(--color-paper-back);
+  --rule-cool: var(--color-line-cool);
+  --rule-cool-2: var(--color-line-cool-2);
+  --theme-toggle-bg: var(--surface);
+  --theme-toggle-fg: var(--ink);
+}

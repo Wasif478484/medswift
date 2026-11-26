@@ -1,0 +1,112 @@
+/* Semantic tokens: purpose aliases. These are the only tokens themes switch. */
+
+:root {
+  color-scheme: light;
+
+  --paper: var(--color-paper-50);
+  --paper-2: var(--color-paper-100);
+  --surface: var(--color-white);
+  --surface-2: var(--color-surface-2);
+  --ink: var(--color-ink-950);
+  --ink-2: var(--color-ink-800);
+  --muted: var(--color-ink-600);
+  --muted-2: var(--color-ink-500);
+  --line: var(--color-line-warm);
+  --line-strong: var(--color-line-warm-strong);
+  --brand: var(--color-brand-600);
+  --brand-deep: var(--color-brand-700);
+  --brand-soft: var(--color-brand-100);
+  --brand-2: var(--color-brand-300);
+  --navy: var(--color-navy-950);
+  --navy-2: var(--color-navy-900);
+  --accent: var(--color-red-600);
+  --accent-soft: var(--color-red-100);
+  --success: var(--color-green-700);
+  --success-soft: var(--color-green-100);
+  --warning: var(--color-amber-700);
+  --warning-soft: var(--color-amber-100);
+  --warning-line: var(--color-amber-line);
+  --info-soft: var(--color-info-bg);
+  --info-ink: var(--color-info-ink);
+  --on-brand: var(--color-white);
+  --on-ink: var(--color-white);
+  --on-signal: var(--color-white);
+  --map-bg: var(--color-map-bg);
+  --map-block: var(--color-map-block);
+  --map-block-2: var(--color-map-block-2);
+  --map-road: var(--color-map-road);
+  --map-route: var(--color-map-route);
+  --header-bg: var(--color-header-light);
+  --fixed-white: var(--color-white);
+  --on-fixed-white: var(--color-ink-950);
+
+  --radius-sm: 9px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 30px;
+  --shadow-xs: 0 1px 2px var(--color-shadow-1);
+  --shadow-sm: 0 6px 18px -8px var(--color-shadow-2);
+  --shadow-md: 0 18px 44px -24px var(--color-shadow-3);
+  --shadow-lg: 0 40px 90px -40px var(--color-shadow-4);
+  --font-sans: var(--ms-font-sans), 'Schibsted Grotesk', system-ui, sans-serif;
+  --font-display: var(--ms-font-display), 'Fraunces', Georgia, serif;
+  --font-mono: var(--ms-font-mono), 'IBM Plex Mono', monospace;
+  --header-h: 76px;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --paper: var(--color-night-950);
+  --paper-2: var(--color-night-900);
+  --surface: var(--color-night-800);
+  --surface-2: var(--color-night-700);
+  --ink: var(--color-night-ink);
+  --ink-2: var(--color-night-ink-2);
+  --muted: var(--color-night-muted);
+  --muted-2: var(--color-night-muted-2);
+  --line: var(--color-night-line);
+  --line-strong: var(--color-night-line-strong);
+  --brand: var(--color-night-brand);
+  --brand-deep: var(--color-night-brand-deep);
+  --brand-soft: var(--color-night-brand-soft);
+  --brand-2: var(--color-night-brand-2);
+  --navy: var(--color-night-navy);
+  --navy-2: var(--color-night-navy-2);
+  --accent: var(--color-night-red);
+  --accent-soft: var(--color-night-red-soft);
+  --success: var(--color-night-green);
+  --success-soft: var(--color-night-green-soft);
+  --warning: var(--color-night-amber);
+  --warning-soft: var(--color-night-amber-soft);
+  --warning-line: var(--color-night-amber-line);
+  --info-soft: var(--color-night-info-bg);
+  --info-ink: var(--color-night-info-ink);
+  --on-brand: var(--color-night-on);
+  --on-ink: var(--color-night-on);
+  --on-signal: var(--color-night-on);
+  --map-bg: var(--color-night-map-bg);
+  --map-block: var(--color-night-map-block);
+  --map-block-2: var(--color-night-map-block-2);
+  --map-road: var(--color-night-map-road);
+  --map-route: var(--color-night-map-route);
+  --header-bg: var(--color-header-dark);
+
+  --shadow-xs: 0 1px 2px var(--color-shadow-night-1);
+  --shadow-sm: 0 6px 18px -8px var(--color-shadow-night-2);
+  --shadow-md: 0 18px 44px -24px var(--color-shadow-night-3);
+  --shadow-lg: 0 40px 90px -40px var(--color-shadow-night-4);
+}
+
+/* Physical paper props stay paper-coloured in both themes. */
+[data-theme='dark'] .rx-paper {
+  --ink: var(--color-ink-950);
+  --ink-2: var(--color-ink-800);
+  --muted: var(--color-ink-600);
+  --muted-2: var(--color-ink-500);
+  --brand: var(--color-brand-600);
+  --brand-deep: var(--color-brand-700);
+  --success: var(--color-green-700);
+}

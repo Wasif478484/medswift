@@ -3,22 +3,32 @@
 The visual and interaction system behind the MedSwift prototype: a multi-sided
 medicine marketplace for customers, pharmacies, riders and admins in Karachi.
 
-**Live reference:** run `npm run dev` and open `http://localhost:5173/#system`
-(the **System** item in the demo dock). Every token and component on that page
-is rendered from the same CSS the product uses — this file documents it, the
-page proves it.
+**Live reference:** the prototype's System page was reached at
+`http://localhost:5173/#system`. The Next.js app runs at
+`http://localhost:3000`; the live token gallery is reintroduced as a
+development-only page by ticket #11.
 
 **Source of truth**
 
 | Layer | File |
 |---|---|
-| Tokens (colour, type, radius, shadow, motion) | `src/index.css` |
+| Primitive tokens (raw colour values) | `src/styles/tokens/primitives.css` |
+| Semantic tokens (purpose, themes) | `src/styles/tokens/semantic.css` |
+| Component tokens (the surface components style against) | `src/styles/tokens/components.css` |
+| Token check | `scripts/validate-tokens.mjs` (`npm run validate:tokens`) |
 | Primitives (buttons, badges, header, footer, modal, dock) | `src/styles/base.css` |
 | Screen layouts (home, search, track) | `src/styles/home.css`, `src/styles/screens.css` |
 | Portal layouts (pharmacy, rider, admin) | `src/styles/portal.css`, `src/styles/portals-extra.css` |
 | Design-system page | `src/styles/system.css` |
 | Icons (43, hand-drawn SVG) | `src/icons.tsx` |
 | Shared components | `src/components.tsx` |
+
+Tokens are three layers: **primitive** holds raw values, **semantic** gives them
+purpose and flips them for dark mode, **component** gives components a narrow
+surface to style against. Components never define a raw colour. `npm test`
+checks the validator itself; `npm run validate:tokens` fails on hex, `rgb()`,
+`hsl()` and named colours outside the token directory. Translucent `rgba()`
+overlays are allowed as alpha effects.
 
 ---
 

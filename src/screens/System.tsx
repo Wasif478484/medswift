@@ -146,7 +146,7 @@ const DO_RULES = [
 
 const DONT_RULES = [
   'Never set body copy in the mono face or the display serif.',
-  'Never use pure black — ink is #0d1b2a.',
+  'Never use a pure dark colour - use the ink token.',
   'Never animate on scroll; motion answers a user action.',
   'Never hide stock, licence or payment state behind a tooltip.',
   'Never add a colour token without a soft background pair.',

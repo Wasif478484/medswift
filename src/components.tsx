@@ -305,8 +305,8 @@ export function RouteMap({
             transition: 'stroke-dashoffset .7s cubic-bezier(.23,1,.32,1)',
           }}
         />
-        <circle cx="82" cy="282" r="8" fill="var(--brand)" stroke="#fff" strokeWidth="3" />
-        <circle cx="468" cy="66" r="8" fill="var(--accent)" stroke="#fff" strokeWidth="3" />
+        <circle cx="82" cy="282" r="8" fill="var(--brand)" stroke="var(--mark-white)" strokeWidth="3" />
+        <circle cx="468" cy="66" r="8" fill="var(--accent)" stroke="var(--mark-white)" strokeWidth="3" />
       </svg>
       <span className="map-tag map-tag--start">{startLabel}</span>
       <span className="map-tag map-tag--end">{endLabel}</span>

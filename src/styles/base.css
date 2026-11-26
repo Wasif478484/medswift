@@ -22,11 +22,11 @@
 }
 
 .mark-plus {
-  stroke: #fff;
+  stroke: var(--mark-white);
 }
 
 .mark-swift {
-  stroke: #ff5a4e;
+  stroke: var(--mark-swift);
 }
 
 .logo-word {
@@ -37,11 +37,11 @@
 }
 
 .logo--inverse .logo-word {
-  color: #fff;
+  color: var(--mark-white);
 }
 
 .logo--inverse .mark-bg {
-  fill: #fff;
+  fill: var(--mark-white);
 }
 
 .logo--inverse .mark-plus {
@@ -79,18 +79,18 @@
 }
 
 .btn-primary {
-  background: var(--brand);
-  color: var(--on-brand);
+  background: var(--button-bg);
+  color: var(--button-fg);
   box-shadow: 0 8px 20px -12px rgba(23, 70, 209, 0.9);
 }
 
 .btn-primary:hover {
-  background: var(--brand-deep);
+  background: var(--button-bg-hover);
 }
 
 .btn-ink {
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--button-ink-bg);
+  color: var(--button-ink-fg);
 }
 
 .btn-ink:hover {
@@ -109,8 +109,8 @@
 }
 
 .btn-light {
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--button-light-bg);
+  color: var(--button-light-fg);
 }
 
 .btn-light:hover {
@@ -299,7 +299,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #18a06c;
+  background: var(--color-live-green);
   box-shadow: 0 0 0 3px rgba(24, 160, 108, 0.14);
   flex: none;
   animation: livePulse 2.4s infinite;
@@ -408,7 +408,7 @@
 }
 
 .pack--amber {
-  --pack-accent: #b1780a;
+  --pack-accent: var(--color-amber-500);
 }
 
 .pack--sm {
@@ -772,7 +772,7 @@
 
 .footer-col button:hover,
 .footer-col a:hover {
-  color: #fff;
+  color: var(--mark-white);
 }
 
 .footer-bottom {
@@ -831,12 +831,12 @@
 }
 
 .demo-dock button:hover {
-  color: #fff;
+  color: var(--mark-white);
   background: rgba(255, 255, 255, 0.08);
 }
 
 .demo-dock button.is-active {
-  background: #fff;
+  background: var(--mark-white);
   color: var(--ink);
 }
 
@@ -846,6 +846,40 @@
   padding: 8px 10px;
   border-left: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 0 999px 999px 0;
+}
+
+.theme-toggle {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 15px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--theme-toggle-bg);
+  color: var(--theme-toggle-fg);
+  box-shadow: var(--shadow-sm);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition:
+    background-color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+
+.theme-toggle:hover {
+  border-color: var(--brand);
+}
+
+@media (max-width: 640px) {
+  .theme-toggle {
+    right: 12px;
+    bottom: 12px;
+    padding: 9px 12px;
+    font-size: 0.75rem;
+  }
 }
 
 .app {
@@ -874,7 +908,7 @@
   flex-direction: column;
   width: min(100%, 560px);
   max-height: min(88vh, 860px);
-  background: var(--paper);
+  background: var(--modal-bg);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
@@ -982,7 +1016,7 @@
   padding: 12px 16px 12px 12px;
   border-radius: 12px;
   background: var(--navy);
-  color: #fff;
+  color: var(--mark-white);
   font-size: 0.8438rem;
   line-height: 1.4;
   box-shadow: var(--shadow-md);
@@ -997,12 +1031,12 @@
   height: 24px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.12);
-  color: #6fe3b0;
+  color: var(--toast-ok);
   flex: none;
 }
 
 .toast--warn .toast-icon {
-  color: #ffd479;
+  color: var(--color-amber-soft);
 }
 
 @keyframes toastIn {
@@ -1520,8 +1554,8 @@
   height: 34px;
   border-radius: 50%;
   background: var(--ink);
-  color: #fff;
-  border: 3px solid #fff;
+  color: var(--mark-white);
+  border: 3px solid var(--mark-white);
   box-shadow: 0 6px 16px -6px rgba(13, 27, 42, 0.6);
   transition:
     left 0.7s var(--ease),
@@ -1585,7 +1619,7 @@
   padding: 5px 9px;
   border-radius: 7px;
   background: rgba(10, 26, 47, 0.82);
-  color: #fff;
+  color: var(--mark-white);
   font-family: var(--font-mono);
   font-size: 0.625rem;
   letter-spacing: 0.04em;
@@ -1753,7 +1787,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--mark-white);
   box-shadow: 0 1px 3px rgba(13, 27, 42, 0.3);
   transition: transform 0.25s var(--ease);
 }
