@@ -1,4 +1,4 @@
-import { AREAS, CATEGORIES } from '../../src/data'
+import { AREAS, CATEGORIES, offersFor, sortOffers } from '../../src/data'
 import type { AreaId, Category } from '../../src/data'
 import { getDb } from '../../src/db/client'
 import { getOffers } from '../../src/db/queries'
@@ -18,12 +18,13 @@ export default async function Page({
   const query = typeof params.q === 'string' ? params.q : ''
   const pharmacyFilter = typeof params.pharmacy === 'string' ? params.pharmacy : null
 
-  const offers = await getOffers(await getDb(), {
-    query,
-    area,
-    category,
-    sort: 'best',
-  })
+  // shortcut: on Vercel without DATABASE_URL there is no writable filesystem
+  // for PGlite, so the public demo uses the prototype catalogue. Local dev and
+  // production with Neon use the Postgres query the seeded tests cover.
+  const offers =
+    process.env.DATABASE_URL || !process.env.VERCEL
+      ? await getOffers(await getDb(), { query, area, category, sort: 'best' })
+      : sortOffers(offersFor(query, area, category), 'best')
 
   return (
     <BrowseView
