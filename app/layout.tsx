@@ -39,9 +39,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <body>
-        <Script id="medswift-theme" strategy="beforeInteractive">
-          {themeScript}
-        </Script>
+        <Script
+          id="medswift-theme"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: themeScript }}
+        />
         {children}
       </body>
     </html>

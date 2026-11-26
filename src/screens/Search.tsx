@@ -7,7 +7,7 @@ import {
   sortOffers,
   stockStatus,
 } from '../data'
-import type { AreaId, Category, SortMode } from '../data'
+import type { AreaId, Category, Offer, SortMode } from '../data'
 import {
   Badge,
   Eta,
@@ -147,7 +147,9 @@ export function Search({
   onRx,
   onCart,
   onResetScope,
+  offersFromServer,
 }: {
+  offersFromServer?: Offer[]
   query: string
   category: Category | null
   pharmacyFilter: string | null
@@ -174,8 +176,8 @@ export function Search({
     : null
 
   const allOffers = useMemo(
-    () => offersFor(query, area, category),
-    [query, area, category],
+    () => offersFromServer ?? offersFor(query, area, category),
+    [offersFromServer, query, area, category],
   )
 
   const offers = useMemo(() => {
