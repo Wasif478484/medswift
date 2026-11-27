@@ -1,8 +1,6 @@
 import { MEDICINES, PHARMACIES } from '../data'
 import { medicines, pharmacies, schema, staff, stockEntries } from './schema'
-import type { PgliteDatabase } from 'drizzle-orm/pglite'
-
-type Db = PgliteDatabase<typeof schema>
+import type { Db } from './types'
 
 export async function seed(db: Db) {
   await db
