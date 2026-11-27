@@ -5,6 +5,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  serial,
   text,
   timestamp,
 } from 'drizzle-orm/pg-core'
@@ -110,10 +111,40 @@ export const staff = pgTable('staff', {
   riderId: text('rider_id'),
 })
 
+export const orders = pgTable('orders', {
+  id: serial('id').primaryKey(),
+  orderNumber: text('order_number').notNull().unique(),
+  pharmacyId: text('pharmacy_id')
+    .notNull()
+    .references(() => pharmacies.id),
+  area: text('area').notNull(),
+  payment: text('payment').notNull(),
+  status: integer('status').notNull().default(0),
+  subtotal: integer('subtotal').notNull(),
+  fee: integer('fee').notNull(),
+  total: integer('total').notNull(),
+  customerEmail: text('customer_email'),
+  placedAt: timestamp('placed_at', { mode: 'date' }).notNull().defaultNow(),
+})
+
+export const orderLines = pgTable('order_lines', {
+  id: serial('id').primaryKey(),
+  orderId: integer('order_id')
+    .notNull()
+    .references(() => orders.id, { onDelete: 'cascade' }),
+  medicineId: text('medicine_id')
+    .notNull()
+    .references(() => medicines.id),
+  qty: integer('qty').notNull(),
+  price: integer('price').notNull(),
+})
+
 export const schema = {
   medicines,
   pharmacies,
   stockEntries,
+  orders,
+  orderLines,
   users,
   accounts,
   sessions,
