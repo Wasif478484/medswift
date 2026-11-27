@@ -1,5 +1,5 @@
 import { MEDICINES, PHARMACIES } from '../data'
-import { medicines, pharmacies, schema, stockEntries } from './schema'
+import { medicines, pharmacies, schema, staff, stockEntries } from './schema'
 import type { PgliteDatabase } from 'drizzle-orm/pglite'
 
 type Db = PgliteDatabase<typeof schema>
@@ -40,6 +40,15 @@ export async function seed(db: Db) {
         distances: p.distances,
       })),
     )
+    .onConflictDoNothing()
+
+  await db
+    .insert(staff)
+    .values([
+      { email: 'pharmacy@medswift.local', role: 'pharmacy', pharmacyId: 'amin' },
+      { email: 'rider@medswift.local', role: 'rider', riderId: 'rider-1' },
+      { email: 'admin@medswift.local', role: 'admin' },
+    ])
     .onConflictDoNothing()
 
   await db

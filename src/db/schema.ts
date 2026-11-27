@@ -1,4 +1,13 @@
-import { integer, jsonb, pgTable, primaryKey, real, text, boolean } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core'
 import type { AreaId } from '../data'
 
 export const medicines = pgTable('medicines', {
@@ -44,4 +53,70 @@ export const stockEntries = pgTable(
   (table) => [primaryKey({ columns: [table.pharmacyId, table.medicineId] })],
 )
 
-export const schema = { medicines, pharmacies, stockEntries }
+export const users = pgTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name'),
+  email: text('email').unique(),
+  emailVerified: timestamp('emailVerified', { mode: 'date' }),
+  image: text('image'),
+})
+
+export const accounts = pgTable(
+  'account',
+  {
+    userId: text('userId')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    provider: text('provider').notNull(),
+    providerAccountId: text('providerAccountId').notNull(),
+    refresh_token: text('refresh_token'),
+    access_token: text('access_token'),
+    expires_at: integer('expires_at'),
+    token_type: text('token_type'),
+    scope: text('scope'),
+    id_token: text('id_token'),
+    session_state: text('session_state'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.provider, table.providerAccountId] }),
+  ],
+)
+
+export const sessions = pgTable('session', {
+  sessionToken: text('sessionToken').primaryKey(),
+  userId: text('userId')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  expires: timestamp('expires', { mode: 'date' }).notNull(),
+})
+
+export const verificationTokens = pgTable(
+  'verificationToken',
+  {
+    identifier: text('identifier').notNull(),
+    token: text('token').notNull(),
+    expires: timestamp('expires', { mode: 'date' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.identifier, table.token] }),
+  ],
+)
+
+export const staff = pgTable('staff', {
+  email: text('email').primaryKey(),
+  role: text('role').notNull(),
+  pharmacyId: text('pharmacy_id'),
+  riderId: text('rider_id'),
+})
+
+export const schema = {
+  medicines,
+  pharmacies,
+  stockEntries,
+  users,
+  accounts,
+  sessions,
+  verificationTokens,
+  staff,
+}
