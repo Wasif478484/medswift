@@ -104,6 +104,33 @@ export const verificationTokens = pgTable(
   ],
 )
 
+export const verifications = pgTable('verifications', {
+  id: text('id').primaryKey(),
+  pharmacy: text('pharmacy').notNull(),
+  owner: text('owner').notNull(),
+  area: text('area').notNull(),
+  licence: text('licence').notNull(),
+  submitted: text('submitted').notNull(),
+  notes: text('notes').notNull(),
+  status: text('status').notNull().default('pending'),
+})
+
+export const prescriptions = pgTable('prescriptions', {
+  id: text('id').primaryKey(),
+  fileName: text('file_name').notNull(),
+  url: text('url').notNull(),
+  status: text('status').notNull().default('pending'),
+  uploadedAt: timestamp('uploaded_at', { mode: 'date' }).notNull().defaultNow(),
+})
+
+export const flags = pgTable('flags', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  detail: text('detail').notNull(),
+  age: text('age').notNull(),
+  resolved: boolean('resolved').notNull().default(false),
+})
+
 export const staff = pgTable('staff', {
   email: text('email').primaryKey(),
   role: text('role').notNull(),
@@ -150,4 +177,7 @@ export const schema = {
   sessions,
   verificationTokens,
   staff,
+  verifications,
+  flags,
+  prescriptions,
 }

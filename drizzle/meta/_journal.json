@@ -22,6 +22,20 @@
       "when": 1795777925397,
       "tag": "0002_rapid_selene",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795887468929,
+      "tag": "0003_fantastic_manta",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795887557423,
+      "tag": "0004_tense_salo",
+      "breakpoints": true
     }
   ]
 }

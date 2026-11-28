@@ -1,5 +1,5 @@
-import { MEDICINES, PHARMACIES } from '../data'
-import { medicines, pharmacies, schema, staff, stockEntries } from './schema'
+import { FLAGGED, MEDICINES, PHARMACIES, VERIFICATIONS } from '../data'
+import { flags, medicines, pharmacies, schema, staff, stockEntries, verifications } from './schema'
 import type { Db } from './types'
 
 export async function seed(db: Db) {
@@ -47,6 +47,35 @@ export async function seed(db: Db) {
       { email: 'rider@medswift.local', role: 'rider', riderId: 'rider-1' },
       { email: 'admin@medswift.local', role: 'admin' },
     ])
+    .onConflictDoNothing()
+
+  await db
+    .insert(verifications)
+    .values(
+      VERIFICATIONS.map((v) => ({
+        id: v.id,
+        pharmacy: v.pharmacy,
+        owner: v.owner,
+        area: v.area,
+        licence: v.licence,
+        submitted: v.submitted,
+        notes: v.notes,
+        status: 'pending',
+      })),
+    )
+    .onConflictDoNothing()
+
+  await db
+    .insert(flags)
+    .values(
+      FLAGGED.map((f) => ({
+        id: f.id,
+        title: f.title,
+        detail: f.detail,
+        age: f.age,
+        resolved: false,
+      })),
+    )
     .onConflictDoNothing()
 
   await db
