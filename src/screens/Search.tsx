@@ -138,7 +138,6 @@ export function Search({
   category,
   pharmacyFilter,
   area,
-  onArea,
   onQuery,
   onCategory,
   onPharmacy,
@@ -154,7 +153,6 @@ export function Search({
   category: Category | null
   pharmacyFilter: string | null
   area: AreaId
-  onArea: (area: AreaId) => void
   onQuery: (query: string) => void
   onCategory: (category: Category | null) => void
   onPharmacy: (pharmacyId: string | null) => void
@@ -247,17 +245,10 @@ export function Search({
             </p>
           </div>
           <div className="search-head-area">
-            <span className="eyebrow">Deliver to</span>
-            <select
-              className="area-select-inline"
-              value={area}
-              onChange={(event) => onArea(event.target.value as AreaId)}
-              aria-label="Delivery area"
-            >
-              {AREAS.map((item) => (
-                <option key={item.id} value={item.id}>{item.label}</option>
-              ))}
-            </select>
+            <span className="eyebrow">Delivering to</span>
+            <span className="search-area-label">
+              {AREAS.find((item) => item.id === area)?.short}
+            </span>
           </div>
         </div>
 

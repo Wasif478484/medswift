@@ -595,14 +595,14 @@ export function Footer({
           </div>
           <div className="footer-col">
             <h3>Contact</h3>
-            <a href="mailto:care@medswift.example">care@medswift.example</a>
+            <a href="mailto:support@medswift.pk">support@medswift.pk</a>
             <span>Every day, 9:00 am – 11:00 pm</span>
             <span>Gulshan-e-Iqbal, Karachi</span>
           </div>
         </div>
         <div className="footer-bottom">
           <span>© 2026 MedSwift Pvt Ltd. A pilot network in Karachi.</span>
-          <span>OOAD prototype · Group 15 · Sample data</span>
+          <span>MedSwift pilot network · Karachi</span>
         </div>
       </div>
     </footer>

@@ -65,19 +65,11 @@
   padding-bottom: 4px;
 }
 
-.area-select-inline {
-  appearance: none;
-  min-height: 40px;
-  padding: 0 36px 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background:
-    linear-gradient(45deg, transparent 50%, var(--muted) 50%) right 17px top 17px / 5px 5px no-repeat,
-    linear-gradient(-45deg, transparent 50%, var(--muted) 50%) right 12px top 17px / 5px 5px no-repeat,
-    var(--surface);
-  font-size: 0.8125rem;
+.search-area-label {
+  font-size: 0.9375rem;
   font-weight: 600;
-  cursor: pointer;
+  color: var(--ink);
+  letter-spacing: -0.01em;
 }
 
 .search-bar {

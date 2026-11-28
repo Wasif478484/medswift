@@ -49,7 +49,6 @@ export default function Page() {
       <main className="page">
         <Home
           area={area}
-          onArea={setArea}
           onSearch={(params) => router.push(searchUrl(params))}
           onRx={() => router.push('/browse')}
           onPortal={() => {}}

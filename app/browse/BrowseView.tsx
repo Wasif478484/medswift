@@ -68,7 +68,6 @@ export function BrowseView({
           category={category}
           pharmacyFilter={pharmacyFilter}
           area={area}
-          onArea={(value) => go({ area: value })}
           onQuery={(value) => go({ q: value })}
           onCategory={(value) => go({ category: value })}
           onPharmacy={(value) => go({ pharmacy: value })}

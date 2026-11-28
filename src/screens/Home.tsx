@@ -11,7 +11,6 @@ import {
 } from '../data'
 import type { AreaId, Category } from '../data'
 import {
-  AreaSelect,
   Badge,
   Eta,
   PackTile,
@@ -40,7 +39,6 @@ const quickSearches = [
 
 export function Home({
   area,
-  onArea,
   onSearch,
   onRx,
   onPortal,
@@ -48,7 +46,6 @@ export function Home({
   onAdd,
 }: {
   area: AreaId
-  onArea: (area: AreaId) => void
   onSearch: (params: SearchParams) => void
   onRx: () => void
   onPortal: () => void
@@ -79,8 +76,7 @@ export function Home({
           <div className="hero-copy">
             <div className="hero-loc">
               <span className="live-dot" aria-hidden="true" />
-              <span>Delivering to</span>
-              <AreaSelect area={area} onChange={onArea} />
+              <span>Delivering to {areaLabel}</span>
             </div>
             <h1 className="display hero-title">
               Genuine medicine,
@@ -122,27 +118,23 @@ export function Home({
             </form>
 
             <div className="hero-quick">
-              <span className="hero-quick-label">Try</span>
-              {quickSearches.map((item) => (
+              <span className="hero-quick-label">Popular searches:</span>
+              {quickSearches.slice(0, 3).map((item, index) => (
                 <button
                   key={item}
                   type="button"
-                  className="chip"
-                  onClick={() => {
-                    setHeroQuery(item)
-                    onSearch({ query: item })
-                  }}
+                  className="hero-quick-link"
+                  onClick={() => onSearch({ query: item })}
                 >
                   {item}
+                  {index < 2 && <span aria-hidden="true">,</span>}
                 </button>
               ))}
             </div>
 
-            <div className="hero-assurance">
-              <span><Icon name="verified" size={16} /> Licence-verified stores</span>
-              <span><Icon name="clock" size={16} /> Usually under 30 min</span>
-              <span><Icon name="cash" size={16} /> Cash on delivery</span>
-            </div>
+            <p className="hero-assurance">
+              Licence-verified stores. Usually under 30 minutes. Cash on delivery.
+            </p>
           </div>
 
           <div className="hero-visual" aria-label="Live stock preview">
@@ -154,7 +146,7 @@ export function Home({
                 </div>
                 <span className="panel-live">
                   <span className="live-dot" aria-hidden="true" />
-                  {heroOffers.length} stores open
+                  {heroOffers.length} {heroOffers.length === 1 ? 'store open' : 'stores open'}
                 </span>
               </div>
 
@@ -185,7 +177,7 @@ export function Home({
                         <strong>{formatPKR(offer.price)}</strong>
                         <span className="stock-inline">
                           <span className="live-dot" aria-hidden="true" />
-                          {offer.qty} in stock
+                          {offer.qty} {offer.qty === 1 ? 'pack in stock' : 'packs in stock'}
                         </span>
                       </div>
                       <button
@@ -267,7 +259,7 @@ export function Home({
                   <span className="cat-name">{category.name}</span>
                   <span className="cat-meta">
                     {category.blurb}
-                    <span>{count} medicines</span>
+                    <span>{count} {count === 1 ? 'medicine' : 'medicines'}</span>
                   </span>
                   <span className="cat-arrow"><Icon name="arrow-right" size={16} /></span>
                 </button>
@@ -300,7 +292,7 @@ export function Home({
               <h2 className="display">Pharmacies in {areaLabel}.</h2>
             </div>
             <div className="nearby-actions">
-              <AreaSelect area={area} onChange={onArea} />
+              <span className="nearby-area">Delivering to {areaLabel}</span>
               <button
                 type="button"
                 className="text-link"
