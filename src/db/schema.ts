@@ -120,6 +120,10 @@ export const prescriptions = pgTable('prescriptions', {
   fileName: text('file_name').notNull(),
   url: text('url').notNull(),
   status: text('status').notNull().default('pending'),
+  notes: text('notes'),
+  alternatives: text('alternatives'),
+  orderId: integer('order_id'),
+  customerEmail: text('customer_email'),
   uploadedAt: timestamp('uploaded_at', { mode: 'date' }).notNull().defaultNow(),
 })
 
@@ -129,6 +133,12 @@ export const flags = pgTable('flags', {
   detail: text('detail').notNull(),
   age: text('age').notNull(),
   resolved: boolean('resolved').notNull().default(false),
+})
+
+export const customers = pgTable('customers', {
+  email: text('email').primaryKey(),
+  name: text('name'),
+  createdAt: timestamp('created_at', { mode: 'date' }).notNull().defaultNow(),
 })
 
 export const staff = pgTable('staff', {
@@ -153,6 +163,7 @@ export const orders = pgTable('orders', {
   fee: integer('fee').notNull(),
   total: integer('total').notNull(),
   customerEmail: text('customer_email'),
+  rerouted: boolean('rerouted').notNull().default(false),
   placedAt: timestamp('placed_at', { mode: 'date' }).notNull().defaultNow(),
 })
 
@@ -179,6 +190,7 @@ export const schema = {
   sessions,
   verificationTokens,
   staff,
+  customers,
   verifications,
   flags,
   prescriptions,

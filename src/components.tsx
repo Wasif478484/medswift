@@ -389,7 +389,9 @@ export function SiteHeader({
   onRx,
   onPortal,
   onCart,
+  onAccount,
 }: {
+  onAccount?: () => void
   area: AreaId
   onArea: (area: AreaId) => void
   cartCount: number
@@ -429,6 +431,11 @@ export function SiteHeader({
           </nav>
 
           <div className="header-actions">
+            {onAccount && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onAccount}>
+                Account
+              </button>
+            )}
             <div className="header-area">
               <AreaSelect area={area} onChange={onArea} />
             </div>

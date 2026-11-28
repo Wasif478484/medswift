@@ -1,8 +1,13 @@
 import { getDb } from '../../../../../src/db/client'
 import { setPrescriptionStatus } from '../../../../../src/db/prescriptions'
+import { requireApiRole } from '../../../../../src/auth-guards'
 
-export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!await requireApiRole(request, 'pharmacy', 'admin')) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  }
   const { id } = await params
-  await setPrescriptionStatus(await getDb(), id, 'rejected')
+  const body = await request.json().catch(() => ({}))
+  await setPrescriptionStatus(await getDb(), id, 'rejected', body.notes ?? null)
   return Response.json({ ok: true })
 }

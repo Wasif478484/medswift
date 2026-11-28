@@ -122,6 +122,7 @@ export async function getOrder(db: Db, id: number | string) {
     area: order.area as AreaId,
     payment: order.payment as PaymentMethod,
     status: order.status,
+    rerouted: order.rerouted,
     subtotal: order.subtotal,
     fee: order.fee,
     total: order.total,
@@ -161,23 +162,57 @@ export async function pharmacyAction(
 ) {
   const order = await getOrder(db, orderId)
   if (!order) return null
-  if (action === 'reject') {
-    // restore stock
-    for (const line of order.lines) {
-      await db
-        .update(stockEntries)
-        .set({ qty: sql`${stockEntries.qty} + ${line.qty}` })
-        .where(
-          and(
-            eq(stockEntries.pharmacyId, order.pharmacy?.id ?? ''),
-            eq(stockEntries.medicineId, line.medicine.id),
-          ),
-        )
-    }
-    // mark status? We don't have cancelled status; set 0? Better leave status and delete? Prototype removes. Let's set status 0 (placed) and pharmacyId? Hmm. Simpler: set status -1 (cancelled) not in ORDER_STATES. Could add 'Cancelled' to ORDER_STATES? That changes prototype. Let's instead remove order (delete) to match prototype reject removes PortalOrder. Delete order lines then order.
-    await db.delete(orderLines).where(eq(orderLines.orderId, order.id))
-    await db.delete(orders).where(eq(orders.id, order.id))
-    return null
+if (action === 'reject') {
+    return db.transaction(async (tx) => {
+      const currentPharmacyId = order.pharmacy?.id ?? ''
+      for (const line of order.lines) {
+        await tx
+          .update(stockEntries)
+          .set({ qty: sql`${stockEntries.qty} + ${line.qty}` })
+          .where(
+            and(
+              eq(stockEntries.pharmacyId, currentPharmacyId),
+              eq(stockEntries.medicineId, line.medicine.id),
+            ),
+          )
+      }
+      const candidates = await tx.select().from(pharmacies).where(eq(pharmacies.open, true))
+      for (const candidate of candidates) {
+        if (candidate.id === currentPharmacyId) continue
+        let available = true
+        for (const line of order.lines) {
+          const rows = await tx
+            .select()
+            .from(stockEntries)
+            .where(
+              and(
+                eq(stockEntries.pharmacyId, candidate.id),
+                eq(stockEntries.medicineId, line.medicine.id),
+              ),
+            )
+          if (!rows[0] || rows[0].qty < line.qty) { available = false; break }
+        }
+        if (!available) continue
+        for (const line of order.lines) {
+          await tx
+            .update(stockEntries)
+            .set({ qty: sql`${stockEntries.qty} - ${line.qty}` })
+            .where(
+              and(
+                eq(stockEntries.pharmacyId, candidate.id),
+                eq(stockEntries.medicineId, line.medicine.id),
+              ),
+            )
+        }
+        await tx
+          .update(orders)
+          .set({ pharmacyId: candidate.id, status: 1, rerouted: true })
+          .where(eq(orders.id, order.id))
+        return getOrder(tx as Db, order.id)
+      }
+      await tx.update(orders).set({ status: 0, rerouted: true }).where(eq(orders.id, order.id))
+      return getOrder(tx as Db, order.id)
+    })
   }
   let next = order.status
   if (action === 'accept') next = Math.max(next, 2)

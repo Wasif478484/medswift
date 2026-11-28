@@ -6,10 +6,9 @@ import {
   nearestPharmacies,
   offersFor,
   pharmacyDistance,
-  sortOffers,
   AREAS,
 } from '../data'
-import type { AreaId, Category } from '../data'
+import type { AreaId, Category, Offer } from '../data'
 import {
   Badge,
   Eta,
@@ -39,6 +38,7 @@ const quickSearches = [
 
 export function Home({
   area,
+  offersFromServer,
   onSearch,
   onRx,
   onPortal,
@@ -46,6 +46,7 @@ export function Home({
   onAdd,
 }: {
   area: AreaId
+  offersFromServer?: Offer[]
   onSearch: (params: SearchParams) => void
   onRx: () => void
   onPortal: () => void
@@ -57,14 +58,10 @@ export function Home({
 
   const heroOffers = useMemo(
     () =>
-      sortOffers(
-        offersFor('Panadol 500 mg', area).filter(
-          (offer) =>
-            offer.medicine.id === 'panadol-500' && offer.pharmacy.open,
-        ),
-        'nearest',
-      ).slice(0, 3),
-    [area],
+      (offersFromServer ?? offersFor('Panadol 500 mg', area))
+        .filter((offer) => offer.medicine.id === 'panadol-500' && offer.pharmacy.open)
+        .slice(0, 3),
+    [area, offersFromServer],
   )
 
   const nearby = useMemo(() => nearestPharmacies(area).slice(0, 3), [area])

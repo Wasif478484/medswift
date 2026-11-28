@@ -1,18 +1,43 @@
 import { redirect } from 'next/navigation'
+import { eq } from 'drizzle-orm'
 import { auth } from '../../src/auth'
 import { getDb } from '../../src/db/client'
 import { listOrdersForPharmacy } from '../../src/db/orders'
 import { listPrescriptions } from '../../src/db/prescriptions'
-import { ORDER_STATES } from '../../src/data'
-import { approvePrescription, rejectPrescription } from './actions'
+import { medicines, pharmacies, stockEntries } from '../../src/db/schema'
+import { ORDER_STATES, formatPKR } from '../../src/data'
+import {
+  approvePrescription,
+  rejectPrescription,
+  runPharmacyAction,
+  updateStock,
+  setStoreStatus,
+} from './actions'
+
+export const dynamic = 'force-dynamic'
 
 export default async function PharmacyPage() {
   const session = await auth()
   if (!session?.user || session.user.role !== 'pharmacy') redirect('/sign-in')
-
+  const pharmacyId = session.user.pharmacyId ?? ''
   const db = await getDb()
-  const orders = await listOrdersForPharmacy(db, session.user.pharmacyId ?? '')
-  const prescriptions = await listPrescriptions(db)
+
+  const [orders, prescriptions, stock, store] = await Promise.all([
+    listOrdersForPharmacy(db, pharmacyId),
+    listPrescriptions(db),
+    db
+      .select({
+        medicineId: stockEntries.medicineId,
+        name: medicines.name,
+        qty: stockEntries.qty,
+        price: stockEntries.price,
+        expiry: stockEntries.expiry,
+      })
+      .from(stockEntries)
+      .innerJoin(medicines, eq(stockEntries.medicineId, medicines.id))
+      .where(eq(stockEntries.pharmacyId, pharmacyId)),
+    db.select().from(pharmacies).where(eq(pharmacies.id, pharmacyId)),
+  ])
 
   return (
     <main className="page page--portal">
@@ -20,17 +45,19 @@ export default async function PharmacyPage() {
         <div className="wrap portal-top-inner">
           <div>
             <span className="eyebrow">Pharmacy portal</span>
-            <h1 className="display">{session.user.email}</h1>
+            <h1 className="display">{store[0]?.name ?? session.user.email}</h1>
           </div>
+          <form action={async () => { 'use server'; await setStoreStatus(!store[0]?.open) }}>
+            <button type="submit" className={`btn btn-sm ${store[0]?.open ? 'btn-ink' : 'btn-primary'}`}>
+              {store[0]?.open ? 'Store open' : 'Store closed'}
+            </button>
+          </form>
         </div>
       </section>
       <div className="wrap portal-body">
         <section className="panel">
           <div className="panel-head">
-            <div>
-              <h2>Orders</h2>
-              <p className="panel-sub">Shared order queue</p>
-            </div>
+            <div><h2>Orders</h2><p className="panel-sub">{orders.length} orders · re-routed orders are marked</p></div>
           </div>
           {orders.length === 0 ? (
             <p className="panel-sub">No orders yet.</p>
@@ -40,29 +67,15 @@ export default async function PharmacyPage() {
                 <li key={order!.id} className="portal-order">
                   <div>
                     <strong className="order-number">{order!.orderNumber}</strong>
-                    <span>{ORDER_STATES[order!.status]}</span>
+                    <span className="order-number">{ORDER_STATES[order!.status]}{order!.rerouted ? ' · re-routed' : ''} · {formatPKR(order!.total)}</span>
                   </div>
                   <div className="portal-order-actions">
-                    {order!.status < 2 && (
-                      <form action={async () => { 'use server'; await (await import('./actions')).runPharmacyAction(order!.id, 'accept') }}>
-                        <button type="submit" className="btn btn-primary btn-sm">Accept</button>
-                      </form>
-                    )}
-                    {order!.status < 2 && (
-                      <form action={async () => { 'use server'; await (await import('./actions')).runPharmacyAction(order!.id, 'reject') }}>
-                        <button type="submit" className="btn btn-ghost btn-sm">Reject</button>
-                      </form>
-                    )}
-                    {order!.status === 2 && (
-                      <form action={async () => { 'use server'; await (await import('./actions')).runPharmacyAction(order!.id, 'ready') }}>
-                        <button type="submit" className="btn btn-ink btn-sm">Mark ready</button>
-                      </form>
-                    )}
-                    {order!.status === 3 && (
-                      <form action={async () => { 'use server'; await (await import('./actions')).runPharmacyAction(order!.id, 'complete') }}>
-                        <button type="submit" className="btn btn-primary btn-sm">Hand to rider</button>
-                      </form>
-                    )}
+                    {order!.status < 2 && <>
+                      <form action={async () => { 'use server'; await runPharmacyAction(order!.id, 'accept') }}><button type="submit" className="btn btn-primary btn-sm">Accept</button></form>
+                      <form action={async () => { 'use server'; await runPharmacyAction(order!.id, 'reject') }}><button type="submit" className="btn btn-ghost btn-sm">Reject & re-route</button></form>
+                    </>}
+                    {order!.status === 2 && <form action={async () => { 'use server'; await runPharmacyAction(order!.id, 'ready') }}><button type="submit" className="btn btn-ink btn-sm">Mark ready</button></form>}
+                    {order!.status === 3 && <form action={async () => { 'use server'; await runPharmacyAction(order!.id, 'complete') }}><button type="submit" className="btn btn-primary btn-sm">Hand to rider</button></form>}
                   </div>
                 </li>
               ))}
@@ -72,10 +85,36 @@ export default async function PharmacyPage() {
 
         <section className="panel">
           <div className="panel-head">
-            <div>
-              <h2>Prescription review</h2>
-              <p className="panel-sub">{prescriptions.length} files</p>
-            </div>
+            <div><h2>Shelf & inventory</h2><p className="panel-sub">{stock.length} medicines · low stock below 10</p></div>
+          </div>
+          <ul className="orders-list">
+            {stock.map((row) => (
+              <li key={row.medicineId} className="portal-order">
+                <div>
+                  <strong>{row.name}</strong>
+                  <span className="order-number">{formatPKR(row.price)} · expires {row.expiry}{row.qty < 10 ? ' · low stock' : ''}</span>
+                </div>
+                <form action={async (formData) => {
+                  'use server'
+                  await updateStock(
+                    String(formData.get('medicineId')),
+                    Number(formData.get('qty')),
+                    Number(formData.get('price')),
+                  )
+                }} className="portal-order-actions">
+                  <input type="hidden" name="medicineId" value={row.medicineId} />
+                  <input type="number" name="qty" min="0" defaultValue={row.qty} aria-label={`${row.name} stock`} className="field-input" />
+                  <input type="number" name="price" min="0" defaultValue={row.price} aria-label={`${row.name} price`} className="field-input" />
+                  <button type="submit" className="btn btn-ghost btn-sm">Save</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head">
+            <div><h2>Prescription review</h2><p className="panel-sub">{prescriptions.length} files</p></div>
           </div>
           {prescriptions.length === 0 ? (
             <p className="panel-sub">No prescriptions uploaded.</p>
@@ -85,19 +124,13 @@ export default async function PharmacyPage() {
                 <li key={p.id} className="portal-order">
                   <div>
                     <strong>{p.fileName}</strong>
-                    <span>{p.status}</span>
+                    <span>{p.status}{p.notes ? ` · ${p.notes}` : ''}</span>
                   </div>
                   <div className="portal-order-actions">
-                    {p.status === 'pending' && (
-                      <>
-                        <form action={async () => { 'use server'; await approvePrescription(p.id) }}>
-                          <button type="submit" className="btn btn-primary btn-sm">Approve</button>
-                        </form>
-                        <form action={async () => { 'use server'; await rejectPrescription(p.id) }}>
-                          <button type="submit" className="btn btn-ghost btn-sm">Reject</button>
-                        </form>
-                      </>
-                    )}
+                    {p.status === 'pending' && <>
+                      <form action={async () => { 'use server'; await approvePrescription(p.id) }}><button type="submit" className="btn btn-primary btn-sm">Approve</button></form>
+                      <form action={async () => { 'use server'; await rejectPrescription(p.id) }}><button type="submit" className="btn btn-ghost btn-sm">Reject</button></form>
+                    </>}
                   </div>
                 </li>
               ))}

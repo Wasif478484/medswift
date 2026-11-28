@@ -7,11 +7,38 @@ export async function listPrescriptions(db: Db, status?: string) {
   return db.select().from(prescriptions)
 }
 
-export async function createPrescription(db: Db, id: string, fileName: string, url: string) {
-  await db.insert(prescriptions).values({ id, fileName, url, status: 'pending' })
+export async function listCustomerPrescriptions(db: Db, email: string) {
+  return db.select().from(prescriptions).where(eq(prescriptions.customerEmail, email))
+}
+
+export async function createPrescription(
+  db: Db,
+  id: string,
+  fileName: string,
+  url: string,
+  customerEmail?: string | null,
+) {
+  await db
+    .insert(prescriptions)
+    .values({ id, fileName, url, status: 'pending', customerEmail: customerEmail ?? null })
   return db.select().from(prescriptions).where(eq(prescriptions.id, id)).then((r) => r[0])
 }
 
-export async function setPrescriptionStatus(db: Db, id: string, status: string) {
-  await db.update(prescriptions).set({ status }).where(eq(prescriptions.id, id))
+export async function setPrescriptionStatus(
+  db: Db,
+  id: string,
+  status: string,
+  notes?: string | null,
+  alternatives?: string | null,
+  orderId?: number | null,
+) {
+  await db
+    .update(prescriptions)
+    .set({
+      status,
+      notes: notes ?? null,
+      alternatives: alternatives ?? null,
+      orderId: orderId ?? null,
+    })
+    .where(eq(prescriptions.id, id))
 }

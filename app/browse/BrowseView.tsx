@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useCart } from '../providers'
 import { useRouter } from 'next/navigation'
 import { Search } from '../../src/screens/Search'
 import { SiteHeader } from '../../src/components'
@@ -21,7 +22,7 @@ export function BrowseView({
   pharmacyFilter: string | null
 }) {
   const router = useRouter()
-  const [cartCount, setCartCount] = useState(0)
+  const cart = useCart()
   const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => {
@@ -53,13 +54,14 @@ export function BrowseView({
       <SiteHeader
         area={area}
         onArea={(value) => go({ area: value })}
-        cartCount={cartCount}
+        cartCount={cart.count}
         onHome={() => router.push('/')}
         onSearch={() => router.push('/browse')}
         onHow={() => router.push('/')}
-        onRx={() => router.push('/browse')}
-        onPortal={() => {}}
-        onCart={() => {}}
+        onRx={() => router.push('/rx')}
+        onPortal={() => router.push('/sign-in')}
+        onCart={() => router.push('/cart')}
+        onAccount={() => router.push('/account')}
       />
       <main className="page">
         <Search
@@ -72,11 +74,13 @@ export function BrowseView({
           onCategory={(value) => go({ category: value })}
           onPharmacy={(value) => go({ pharmacy: value })}
           onHome={() => router.push('/')}
-          onAdd={() => {
-            setCartCount((count) => count + 1)
-            setToast('Added to basket (demo)')
+          onAdd={(medicineId, pharmacyId) => {
+            const offer = offers.find((o) => o.medicine.id === medicineId && o.pharmacy.id === pharmacyId)
+            if (!offer) return
+            const error = cart.add(offer)
+            setToast(error ?? `Added ${offer.medicine.name} to basket`)
           }}
-          onRx={() => router.push('/browse')}
+          onRx={() => router.push('/rx')}
           onCart={() => {}}
           onResetScope={() => router.push('/browse')}
         />

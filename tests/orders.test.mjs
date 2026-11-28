@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createTestDb } from '../src/db/test-db.ts'
-import { createOrder, getOrder } from '../src/db/orders.ts'
+import { createOrder, getOrder, pharmacyAction } from '../src/db/orders.ts'
 import { deliveryFee, freeDeliveryOver } from '../src/data.ts'
 
 test('places an order, reserves stock and returns a sequential number', async () => {
@@ -34,4 +34,19 @@ test('rejects an order when stock is insufficient', async () => {
       }),
     /stock/i,
   )
+})
+
+test('reject re-routes the order instead of deleting it', async () => {
+  const db = await createTestDb()
+  const order = await createOrder(db, {
+    pharmacyId: 'amin',
+    area: 'gulshan',
+    payment: 'cod',
+    lines: [{ medicineId: 'panadol-500', qty: 2, price: 145 }],
+  })
+  const rerouted = await pharmacyAction(db, order.id, 'reject')
+  assert.ok(rerouted)
+  assert.equal(rerouted.rerouted, true)
+  assert.notEqual(rerouted.pharmacy?.id, 'amin')
+  assert.equal(rerouted.status, 1)
 })

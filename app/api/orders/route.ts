@@ -1,5 +1,19 @@
+import { auth } from '../../../src/auth'
+import { claimsFromRequest } from '../../../src/auth-mobile'
 import { getDb } from '../../../src/db/client'
-import { createOrder } from '../../../src/db/orders'
+import { createOrder, getOrder } from '../../../src/db/orders'
+import { listCustomerOrderIds } from '../../../src/db/customers'
+
+export async function GET(request: Request) {
+  const session = await auth()
+  let email = session?.user?.email ?? null
+  if (!email) email = (await claimsFromRequest(request))?.email ?? null
+  if (!email) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  const db = await getDb()
+  const ids = await listCustomerOrderIds(db, email)
+  const orders = await Promise.all(ids.map((id) => getOrder(db, id)))
+  return Response.json(orders.filter(Boolean))
+}
 
 const IDEMPOTENCY_TTL_MS = 5 * 60 * 1000
 const IDEMPOTENCY_MAX = 100

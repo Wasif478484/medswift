@@ -20,11 +20,12 @@ export default function SignInPage() {
     <main className="page">
       <section className="system-page">
         <div className="wrap">
-          <span className="eyebrow">Staff access</span>
+          <span className="eyebrow">Sign in</span>
           <h1 className="display">Sign in to MedSwift</h1>
           <p className="section-lead">
-            Enter an email on the staff allowlist. In development the magic link
-            is printed to the terminal instead of being emailed.
+            Use any email for a customer account, or your staff email for a
+            pharmacy, rider or admin portal. We send a magic link; no password
+            needed.
           </p>
           {sent ? (
             <p className="section-lead">Magic link sent. Check your inbox or terminal.</p>

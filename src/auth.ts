@@ -4,6 +4,7 @@ import { DrizzleAdapter } from '@auth/drizzle-adapter'
 import Resend from 'next-auth/providers/resend'
 import { getDb } from './db/client'
 import { getStaffRole } from './db/staff'
+import { ensureCustomer } from './db/customers'
 
 declare module 'next-auth' {
   interface Session {
@@ -37,14 +38,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async () => {
     providers: [process.env.RESEND_API_KEY ? prodProvider : devProvider],
     callbacks: {
       async signIn({ user }) {
-        return !!(await getStaffRole(db, user.email))
+        if (!user.email) return false
+        const staff = await getStaffRole(db, user.email)
+        if (staff) return true
+        // Magic-link sign-in verifies email ownership, so any email becomes a customer.
+        await ensureCustomer(db, user.email, user.name)
+        return true
       },
       async jwt({ token, user }) {
         if (user?.email) {
           const staff = await getStaffRole(db, user.email)
-          ;(token as any).role = staff?.role ?? null
-          ;(token as any).pharmacyId = staff?.pharmacyId ?? null
-          ;(token as any).riderId = staff?.riderId ?? null
+          if (staff) {
+            ;(token as any).role = staff.role
+            ;(token as any).pharmacyId = staff.pharmacyId ?? null
+            ;(token as any).riderId = staff.riderId ?? null
+          } else {
+            await ensureCustomer(db, user.email, user.name)
+            ;(token as any).role = 'customer'
+            ;(token as any).pharmacyId = null
+            ;(token as any).riderId = null
+          }
         }
         return token
       },

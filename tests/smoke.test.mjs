@@ -17,7 +17,7 @@ test('smoke: public routes respond', async (t) => {
     t.skip('dev server not running')
     return
   }
-  for (const path of ['/', '/how', '/partners', '/rx', '/browse', '/sign-in', '/track']) {
+  for (const path of ['/', '/how', '/partners', '/rx', '/browse', '/sign-in', '/track', '/cart', '/checkout', '/account']) {
     const res = await fetch(`${base}${path}`)
     assert.equal(res.status, 200, path)
   }

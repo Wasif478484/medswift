@@ -152,6 +152,17 @@
   background: rgba(13, 27, 42, 0.06);
 }
 
+.field-input {
+  width: 76px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
 .text-link {
   display: inline-flex;
   align-items: center;

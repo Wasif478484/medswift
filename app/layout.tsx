@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Fraunces, IBM_Plex_Mono, Schibsted_Grotesk } from 'next/font/google'
 import Script from 'next/script'
+import { CartProvider } from './providers'
 import '../src/index.css'
 import '../src/App.css'
 
@@ -45,7 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{ __html: themeScript }}
         />
-        {children}
+        <CartProvider>{children}</CartProvider>
       </body>
     </html>
   )
