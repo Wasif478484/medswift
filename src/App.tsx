@@ -34,7 +34,6 @@ import { Track } from './screens/Track'
 import { PharmacyPortal } from './screens/Pharmacy'
 import { RiderPortal } from './screens/Rider'
 import { AdminPortal } from './screens/Admin'
-import { System } from './screens/System'
 import type { Flag } from './screens/Admin'
 import type { CartLine, Screen, SearchParams, ToastMessage } from './types'
 import type { AreaId, Category } from './data'
@@ -46,7 +45,6 @@ const SCREENS: Screen[] = [
   'pharmacy',
   'rider',
   'admin',
-  'system',
 ]
 
 function readScreen(): Screen {
@@ -464,12 +462,6 @@ function App() {
             onHome={() => go('home')}
             onToast={notify}
           />
-        </main>
-      )}
-
-      {screen === 'system' && (
-        <main className="page" key="system">
-          <System onHome={() => go('home')} />
         </main>
       )}
 

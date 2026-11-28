@@ -618,7 +618,6 @@ const dockItems: { screen: Screen; label: string; icon: IconName }[] = [
   { screen: 'pharmacy', label: 'Pharmacy', icon: 'store' },
   { screen: 'rider', label: 'Rider', icon: 'bike' },
   { screen: 'admin', label: 'Admin', icon: 'shield' },
-  { screen: 'system', label: 'System', icon: 'sliders' },
 ]
 
 export function DemoDock({
