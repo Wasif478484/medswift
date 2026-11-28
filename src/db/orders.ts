@@ -187,6 +187,27 @@ export async function pharmacyAction(
   return getOrder(db, order.id)
 }
 
+export async function listReadyOrders(db: Db) {
+  const rows = await db.select().from(orders).where(eq(orders.status, 3))
+  const result = []
+  for (const order of rows) result.push(await getOrder(db, order.id))
+  return result.filter(Boolean)
+}
+
+export async function riderAccept(db: Db, orderId: number | string) {
+  const order = await getOrder(db, orderId)
+  if (!order || order.status !== 3) return null
+  await db.update(orders).set({ status: 4 }).where(eq(orders.id, order.id))
+  return getOrder(db, order.id)
+}
+
+export async function riderAdvance(db: Db, orderId: number | string) {
+  const order = await getOrder(db, orderId)
+  if (!order || order.status !== 4) return null
+  await db.update(orders).set({ status: 5 }).where(eq(orders.id, order.id))
+  return getOrder(db, order.id)
+}
+
 export async function advanceOrder(db: Db, id: number | string) {
   const order = await getOrder(db, id)
   if (!order) return null
