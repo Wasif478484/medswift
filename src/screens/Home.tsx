@@ -38,13 +38,6 @@ const quickSearches = [
   'Nimkol ORS',
 ]
 
-const stats = [
-  { value: '240+', label: 'licensed pharmacies' },
-  { value: '14,800', label: 'medicines tracked' },
-  { value: '28 min', label: 'median delivery' },
-  { value: '4.8', label: 'average pharmacy rating' },
-]
-
 export function Home({
   area,
   onArea,
@@ -235,13 +228,11 @@ export function Home({
       </section>
 
       <section className="stats-band" aria-label="Network at a glance">
-        <div className="wrap stats-grid">
-          {stats.map((stat) => (
-            <div className="stat" key={stat.label}>
-              <strong>{stat.value}</strong>
-              <span>{stat.label}</span>
-            </div>
-          ))}
+        <div className="wrap">
+          <p className="stats-line">
+            Licensed neighbourhood pharmacies. Live shelf counts. Pharmacist
+            review for prescriptions. Cash on delivery across Karachi.
+          </p>
         </div>
       </section>
 
