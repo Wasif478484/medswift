@@ -8,6 +8,7 @@
     "build": "npm run validate:tokens && next build",
     "start": "next start",
     "test": "tsx --test tests/*.test.mjs",
+    "test:smoke": "tsx --test tests/smoke.test.mjs",
     "validate:tokens": "node scripts/validate-tokens.mjs",
     "db:generate": "drizzle-kit generate",
     "db:seed": "tsx scripts/seed.ts",

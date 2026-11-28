@@ -609,58 +609,7 @@ export function Footer({
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Demo dock                                                           */
-/* ------------------------------------------------------------------ */
-
-const dockItems: { screen: Screen; label: string; icon: IconName }[] = [
-  { screen: 'home', label: 'Customer', icon: 'bag' },
-  { screen: 'pharmacy', label: 'Pharmacy', icon: 'store' },
-  { screen: 'rider', label: 'Rider', icon: 'bike' },
-  { screen: 'admin', label: 'Admin', icon: 'shield' },
-]
-
-export function DemoDock({
-  screen,
-  dark,
-  onTheme,
-  onNavigate,
-}: {
-  screen: Screen
-  dark: boolean
-  onTheme: () => void
-  onNavigate: (screen: Screen) => void
-}) {
-  const active =
-    screen === 'search' || screen === 'track' ? 'home' : screen
-  return (
-    <nav className="demo-dock" aria-label="Prototype view switcher">
-      <span className="demo-label">Demo</span>
-      {dockItems.map((item) => (
-        <button
-          key={item.screen}
-          type="button"
-          className={active === item.screen ? 'is-active' : ''}
-          aria-current={active === item.screen ? 'page' : undefined}
-          onClick={() => onNavigate(item.screen)}
-        >
-          <Icon name={item.icon} size={15} />
-          <span>{item.label}</span>
-        </button>
-      ))}
-      <button
-        type="button"
-        className="dock-theme"
-        aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`}
-        aria-pressed={dark}
-        onClick={onTheme}
-      >
-        <Icon name={dark ? 'sun' : 'moon'} size={15} />
-      </button>
-    </nav>
-  )
-}
-
+/* Prototype demo dock removed; production has no role switcher. */
 /* ------------------------------------------------------------------ */
 /* Prescription upload                                                 */
 /* ------------------------------------------------------------------ */

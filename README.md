@@ -1,32 +1,40 @@
-# React + TypeScript + Vite
+# MedSwift
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Medicine marketplace for Karachi: public storefront, pharmacy, rider and admin portals, built with Next.js App Router, Neon Postgres and Auth.js.
 
-Currently, two official plugins are available:
+## Local setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open http://localhost:3000. The local database is embedded Postgres (PGlite) and migrates and seeds itself on first request.
+
+## Commands
+
+```bash
+npm run dev            # Next.js dev server
+npm run build          # validate tokens + production build
+npm test               # unit tests
+npm run test:smoke     # route smoke tests (dev server must be running)
+npm run db:seed        # seed the local or production database
+npm run db:generate    # generate a Drizzle migration
+npm run validate:tokens # fail on hardcoded colours
+```
+
+## Staff access
+
+Seeded allowlist emails:
+
+- pharmacy@medswift.local
+- rider@medswift.local
+- admin@medswift.local
+
+In development the magic link is printed to the terminal. In production, set `RESEND_API_KEY` and `EMAIL_FROM`.
+
+## Deploy
+
+Run `scripts/deploy-wizard.ps1` in PowerShell, or set `DATABASE_URL`, `AUTH_SECRET`, `AUTH_TRUST_HOST` (and optionally `RESEND_API_KEY`, `BLOB_READ_WRITE_TOKEN`) on Vercel and run `vercel --prod --yes`.
+
+Live: https://medswift-pharmacy-network.vercel.app
