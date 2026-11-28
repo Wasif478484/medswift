@@ -236,7 +236,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 16px 17px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -319,7 +319,7 @@
 }
 
 .panel {
-  padding: 20px;
+  padding: 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);

@@ -51,7 +51,7 @@
   --font-sans: var(--ms-font-sans), 'Schibsted Grotesk', system-ui, sans-serif;
   --font-display: var(--ms-font-display), 'Fraunces', Georgia, serif;
   --font-mono: var(--ms-font-mono), 'IBM Plex Mono', monospace;
-  --header-h: 76px;
+  --header-h: 68px;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }

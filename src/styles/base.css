@@ -290,7 +290,15 @@
   white-space: nowrap;
 }
 
-.eta {
+.eta,
+.offer-price,
+.kpi strong,
+.stock-row-side,
+.nav-count,
+.cart-badge,
+.rating,
+.portal-order strong,
+.step-dot {
   font-variant-numeric: tabular-nums;
 }
 
@@ -665,6 +673,13 @@
   max-width: 34ch;
 }
 
+.mobile-area {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
 @keyframes sheetIn {
   from {
     opacity: 0;
@@ -706,7 +721,7 @@
 .site-footer {
   background: var(--navy);
   color: rgba(255, 255, 255, 0.72);
-  padding: 72px 0 104px;
+  padding: 56px 0 72px;
   margin-top: 0;
 }
 

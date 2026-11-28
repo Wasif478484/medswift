@@ -492,8 +492,8 @@ export function SiteHeader({
           </nav>
           <div className="mobile-menu-foot">
             <span className="eyebrow">Delivering to</span>
-            <AreaSelect area={area} onChange={onArea} />
-            <p>Licensed pharmacies across Karachi. Sample data for the prototype.</p>
+            <span className="mobile-area">{AREAS.find((item) => item.id === area)?.short}</span>
+            <p>Licensed pharmacies across Karachi.</p>
           </div>
         </div>
       )}
