@@ -103,7 +103,7 @@ export default function TrackPage() {
     <main className="page">
       <section className="system-page">
         <div className="wrap">
-          <span className="eyebrow">Order {order?.orderNumber ?? '...'}</span>
+          <span className="eyebrow order-number">Order {order?.orderNumber ?? '...'}</span>
           <h1 className="display">{ORDER_STATES[order?.status ?? 0]}</h1>
           <p className="section-lead">
             {order?.pharmacy?.name ?? 'Matching pharmacy'} · {order?.area ?? ''}

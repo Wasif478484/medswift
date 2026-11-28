@@ -86,8 +86,8 @@
   grid-template-columns: 224px minmax(0, 1fr);
   gap: 26px;
   align-items: start;
-  padding-top: 26px;
-  padding-bottom: 96px;
+  padding-top: 24px;
+  padding-bottom: 64px;
 }
 
 .portal-body--wide {
@@ -165,7 +165,7 @@
 }
 
 .portal-side-card {
-  padding: 16px;
+  padding: 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);

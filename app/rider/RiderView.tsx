@@ -46,7 +46,7 @@ export function RiderView({ initialOrders, email }: { initialOrders: Order[]; em
               {orders.map((order) => (
                 <li key={order.id} className="portal-order">
                   <div>
-                    <strong>{order.orderNumber}</strong>
+                    <strong className="order-number">{order.orderNumber}</strong>
                     <span>{ORDER_STATES[order.status]}</span>
                   </div>
                   <div className="portal-order-actions">
