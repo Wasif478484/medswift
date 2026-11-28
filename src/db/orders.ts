@@ -145,6 +145,48 @@ export async function getOrder(db: Db, id: number | string) {
   }
 }
 
+export async function listOrdersForPharmacy(db: Db, pharmacyId: string) {
+  const rows = await db.select().from(orders).where(eq(orders.pharmacyId, pharmacyId))
+  const result = []
+  for (const order of rows) {
+    result.push(await getOrder(db, order.id))
+  }
+  return result.filter(Boolean)
+}
+
+export async function pharmacyAction(
+  db: Db,
+  orderId: number | string,
+  action: 'accept' | 'reject' | 'ready' | 'complete',
+) {
+  const order = await getOrder(db, orderId)
+  if (!order) return null
+  if (action === 'reject') {
+    // restore stock
+    for (const line of order.lines) {
+      await db
+        .update(stockEntries)
+        .set({ qty: sql`${stockEntries.qty} + ${line.qty}` })
+        .where(
+          and(
+            eq(stockEntries.pharmacyId, order.pharmacy?.id ?? ''),
+            eq(stockEntries.medicineId, line.medicine.id),
+          ),
+        )
+    }
+    // mark status? We don't have cancelled status; set 0? Better leave status and delete? Prototype removes. Let's set status 0 (placed) and pharmacyId? Hmm. Simpler: set status -1 (cancelled) not in ORDER_STATES. Could add 'Cancelled' to ORDER_STATES? That changes prototype. Let's instead remove order (delete) to match prototype reject removes PortalOrder. Delete order lines then order.
+    await db.delete(orderLines).where(eq(orderLines.orderId, order.id))
+    await db.delete(orders).where(eq(orders.id, order.id))
+    return null
+  }
+  let next = order.status
+  if (action === 'accept') next = Math.max(next, 2)
+  if (action === 'ready') next = Math.max(next, 3)
+  if (action === 'complete') next = Math.max(next, 4)
+  await db.update(orders).set({ status: next }).where(eq(orders.id, order.id))
+  return getOrder(db, order.id)
+}
+
 export async function advanceOrder(db: Db, id: number | string) {
   const order = await getOrder(db, id)
   if (!order) return null
