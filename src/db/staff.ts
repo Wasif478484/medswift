@@ -13,3 +13,15 @@ export async function getStaffRole(db: Db, email: string | null | undefined) {
   const rows = await db.select().from(staff).where(eq(staff.email, email))
   return rows[0] ?? null
 }
+
+export async function registerPushToken(
+  db: Db,
+  email: string,
+  token: string,
+  platform: string,
+) {
+  await db
+    .update(staff)
+    .set({ pushToken: token, pushPlatform: platform })
+    .where(eq(staff.email, email))
+}

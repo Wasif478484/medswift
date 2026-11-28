@@ -136,6 +136,8 @@ export const staff = pgTable('staff', {
   role: text('role').notNull(),
   pharmacyId: text('pharmacy_id'),
   riderId: text('rider_id'),
+  pushToken: text('push_token'),
+  pushPlatform: text('push_platform'),
 })
 
 export const orders = pgTable('orders', {
