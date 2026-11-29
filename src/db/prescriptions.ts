@@ -32,13 +32,19 @@ export async function setPrescriptionStatus(
   alternatives?: string | null,
   orderId?: number | null,
 ) {
-  await db
-    .update(prescriptions)
-    .set({
-      status,
-      notes: notes ?? null,
-      alternatives: alternatives ?? null,
-      orderId: orderId ?? null,
-    })
-    .where(eq(prescriptions.id, id))
+  // Partial update: `undefined` leaves a field untouched, explicit `null` clears it.
+  const set: {
+    status: string
+    notes?: string | null
+    alternatives?: string | null
+    orderId?: number | null
+  } = { status }
+  if (notes !== undefined) set.notes = notes
+  if (alternatives !== undefined) set.alternatives = alternatives
+  if (orderId !== undefined) set.orderId = orderId
+  await db.update(prescriptions).set(set).where(eq(prescriptions.id, id))
+}
+
+export async function setPrescriptionOrderId(db: Db, id: string, orderId: number | null) {
+  await db.update(prescriptions).set({ orderId }).where(eq(prescriptions.id, id))
 }

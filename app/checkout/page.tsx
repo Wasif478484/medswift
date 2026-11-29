@@ -36,6 +36,17 @@ export default function CheckoutPage() {
       })
       if (!res.ok) throw new Error((await res.json()).error ?? 'Could not place order')
       const order = await res.json()
+      // Link approved prescription to the created order; never block order success on linkage failure.
+      const prescriptionId = cart.items.find((i) => i.prescriptionId)?.prescriptionId
+      if (prescriptionId) {
+        try {
+          await fetch(`/api/prescriptions/${prescriptionId}/link-order`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ orderId: order.id }),
+          })
+        } catch { /* swallow */ }
+      }
       cart.clear()
       router.push(`/track?id=${order.id}`)
     } catch (e) {

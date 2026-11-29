@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import { eq } from 'drizzle-orm'
 import { auth } from '../../src/auth'
 import { getDb } from '../../src/db/client'
@@ -7,12 +8,11 @@ import { listPrescriptions } from '../../src/db/prescriptions'
 import { medicines, pharmacies, stockEntries } from '../../src/db/schema'
 import { ORDER_STATES, formatPKR } from '../../src/data'
 import {
-  approvePrescription,
-  rejectPrescription,
   runPharmacyAction,
   updateStock,
   setStoreStatus,
 } from './actions'
+import { approvePrescription, rejectPrescription } from './rx-actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -124,12 +124,37 @@ export default async function PharmacyPage() {
                 <li key={p.id} className="portal-order">
                   <div>
                     <strong>{p.fileName}</strong>
-                    <span>{p.status}{p.notes ? ` · ${p.notes}` : ''}</span>
+                    <span className="panel-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                      <span className="order-number">{p.status}</span>{' '}
+                      · uploaded <span className="order-number">{new Date(p.uploadedAt).toLocaleString()}</span>{' '}
+                      · {p.customerEmail ?? 'unknown customer'}
+                      {p.orderId ? <> · <Link href={`/track?id=${p.orderId}`} className="text-link">order <span className="order-number">#{p.orderId}</span></Link></> : null}
+                    </span>
+                    {p.notes ? <span>Notes: {p.notes}</span> : null}
+                    {p.alternatives ? <span>Alternatives: {p.alternatives}</span> : null}
                   </div>
                   <div className="portal-order-actions">
                     {p.status === 'pending' && <>
-                      <form action={async () => { 'use server'; await approvePrescription(p.id) }}><button type="submit" className="btn btn-primary btn-sm">Approve</button></form>
-                      <form action={async () => { 'use server'; await rejectPrescription(p.id) }}><button type="submit" className="btn btn-ghost btn-sm">Reject</button></form>
+                      <form action={async (formData) => {
+                        'use server'
+                        const notes = String(formData.get('notes') ?? '')
+                        const alternatives = String(formData.get('alternatives') ?? '')
+                        return approvePrescription(p.id, notes, alternatives)
+                      }} style={{ display: 'grid', gap: 6 }}>
+                        <label>
+                          Notes
+                          <textarea name="notes" rows={2} className="field-input" defaultValue={p.notes ?? ''} />
+                        </label>
+                        <label>
+                          Alternatives
+                          <textarea name="alternatives" rows={2} className="field-input" defaultValue={p.alternatives ?? ''} />
+                        </label>
+                        <button type="submit" className="btn btn-primary btn-sm">Approve</button>
+                        <button type="submit" formAction={async (formData) => {
+                          'use server'
+                          return rejectPrescription(p.id, String(formData.get('notes') ?? ''))
+                        }} className="btn btn-ghost btn-sm">Reject</button>
+                      </form>
                     </>}
                   </div>
                 </li>
@@ -141,3 +166,4 @@ export default async function PharmacyPage() {
     </main>
   )
 }
+

@@ -10,7 +10,7 @@ export async function isStaffAllowed(db: Db, email: string | null | undefined) {
 
 export async function getStaffRole(db: Db, email: string | null | undefined) {
   if (!email) return null
-  const rows = await db.select().from(staff).where(eq(staff.email, email))
+  const rows = await db.select().from(staff).where(eq(staff.email, email.trim().toLowerCase()))
   return rows[0] ?? null
 }
 

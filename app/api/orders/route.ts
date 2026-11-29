@@ -34,11 +34,21 @@ export async function POST(request: Request) {
   const body = await request.json()
   const key = request.headers.get('idempotency-key')
 
+  // Guest checkout stays public, but order attribution comes from the authenticated caller, never the body.
+  let caller: string | null = null
+  try {
+    const session = await auth()
+    caller = session?.user?.email ?? null
+  } catch {
+    caller = null
+  }
+  if (!caller) caller = (await claimsFromRequest(request))?.email ?? null
+
   const buildInput = () => ({
     pharmacyId: body.pharmacyId,
     area: body.area,
     payment: body.payment ?? 'cod',
-    customerEmail: body.customerEmail ?? null,
+    customerEmail: caller,
     lines: body.lines,
   })
 
@@ -57,7 +67,8 @@ export async function POST(request: Request) {
     }
 
     evictIfNeeded()
-    const promise = createOrder(await getDb(), buildInput())
+    // Register the in-flight promise before awaiting the DB so concurrent replays share it.
+    const promise = (async () => createOrder(await getDb(), buildInput()))()
     idempotencyStore.set(key, { expires: Date.now() + IDEMPOTENCY_TTL_MS, promise })
 
     try {

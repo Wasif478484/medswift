@@ -8,6 +8,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const { id } = await params
   const body = await request.json().catch(() => ({}))
-  await setPrescriptionStatus(await getDb(), id, 'rejected', body.notes ?? null)
+  // Preserve semantics: omitted field = leave alone, explicit null = clear, value = set.
+  // Alternatives are not touched on reject.
+  const notes = body.notes === undefined ? undefined : (body.notes ?? null)
+  await setPrescriptionStatus(await getDb(), id, 'rejected', notes)
   return Response.json({ ok: true })
 }

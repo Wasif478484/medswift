@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 
 export default function RxPage() {
   const [status, setStatus] = useState<string | null>(null)
@@ -31,6 +32,9 @@ export default function RxPage() {
             </button>
             {status && <p className="section-lead">{status}</p>}
           </form>
+          <p className="section-lead" style={{ marginTop: 16 }}>
+            <Link href="/account" className="text-link">Track your prescription review in your account</Link>
+          </p>
         </div>
       </section>
     </main>

@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { getDb } from '../../../src/db/client'
-import { listOrdersForPharmacy, pharmacyAction } from '../../../src/db/orders'
+import { getOrder, listOrdersForPharmacy, pharmacyAction } from '../../../src/db/orders'
 import { listPrescriptions } from '../../../src/db/prescriptions'
 import { setPrescriptionStatus } from '../../../src/db/prescriptions'
 import { requireApiRole } from '../../../src/auth-guards'
 import { pharmacies, stockEntries } from '../../../src/db/schema'
+
+const PRESCRIPTION_STATUSES = ['pending', 'approved', 'rejected', 'changesRequested'] as const
 
 export async function GET(request: Request) {
   const identity = await requireApiRole(request, 'pharmacy')
@@ -28,14 +30,22 @@ export async function POST(request: Request) {
   const body = await request.json()
   const db = await getDb()
   if (body.type === 'order') {
-    const order = await pharmacyAction(db, Number(body.orderId), body.action)
-    if (order && order.pharmacy?.id !== identity.pharmacyId) {
+    const orderId = Number(body.orderId)
+    // Ownership must be checked BEFORE mutating; a reject re-routes the order afterwards.
+    const existing = await getOrder(db, orderId)
+    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (existing.pharmacy?.id !== identity.pharmacyId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
+    const order = await pharmacyAction(db, orderId, body.action)
     return NextResponse.json(order)
   }
   if (body.type === 'prescription') {
-    await setPrescriptionStatus(db, String(body.id), body.status)
+    const status = String(body.status ?? '')
+    if (!(PRESCRIPTION_STATUSES as readonly string[]).includes(status)) {
+      return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
+    }
+    await setPrescriptionStatus(db, String(body.id), status)
     return NextResponse.json({ ok: true })
   }
   if (body.type === 'stock') {

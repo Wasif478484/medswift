@@ -12,11 +12,12 @@ export interface CartItem {
   price: number
   qty: number
   rx: boolean
+  prescriptionId?: string | null
 }
 
 interface CartValue {
   items: CartItem[]
-  add: (offer: Offer, qty?: number) => string | null
+  add: (offer: Offer, qty?: number, prescriptionId?: string | null) => string | null
   updateQty: (medicineId: string, qty: number) => void
   remove: (medicineId: string) => void
   clear: () => void
@@ -54,13 +55,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const fee = subtotal >= freeDeliveryOver ? 0 : deliveryFee
     return {
       items,
-      add: (offer, qty = 1) => {
+      add: (offer, qty = 1, prescriptionId) => {
         if (items.length && items[0].pharmacyId !== offer.pharmacy.id) {
           return 'Your basket is for one pharmacy. Clear it before adding from another store.'
         }
         const existing = items.find((i) => i.medicineId === offer.medicine.id)
         if (existing) {
-          setItems(items.map((i) => i.medicineId === offer.medicine.id ? { ...i, qty: Math.min(offer.qty, i.qty + qty) } : i))
+          // keep existing prescriptionId, else apply the passed one
+          setItems(items.map((i) => i.medicineId === offer.medicine.id
+            ? { ...i, qty: Math.min(offer.qty, i.qty + qty), prescriptionId: i.prescriptionId ?? prescriptionId ?? null }
+            : i))
         } else {
           setItems([...items, {
             medicineId: offer.medicine.id,
@@ -70,6 +74,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             price: offer.price,
             qty: Math.min(qty, offer.qty),
             rx: offer.medicine.rx,
+            prescriptionId: prescriptionId ?? null,
           }])
         }
         return null

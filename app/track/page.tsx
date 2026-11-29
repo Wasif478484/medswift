@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { ORDER_STATES } from '../../src/data'
 import { RouteMap, Stepper } from '../../src/components'
-import { Icon } from '../../src/icons'
 
 type OrderLine = { medicine: { id: string; name: string }; qty: number; price: number }
 type Order = {
@@ -70,12 +69,6 @@ export default function TrackPage() {
     setOrder(data)
   }
 
-  const advance = async () => {
-    if (!orderId) return
-    const res = await fetch(`/api/orders/${orderId}`, { method: 'POST' })
-    if (res.ok) setOrder((await res.json()) as Order)
-  }
-
   if (!orderId) {
     return (
       <main className="page">
@@ -127,9 +120,7 @@ export default function TrackPage() {
               </div>
             </div>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={advance}>
-              Advance status
-            </button>
+            <span className="panel-sub">Awaiting update from the pharmacy</span>
           )}
           {error && <p className="section-lead">{error}</p>}
         </div>

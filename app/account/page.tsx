@@ -3,7 +3,10 @@ import { auth } from '../../src/auth'
 import { getDb } from '../../src/db/client'
 import { listCustomerOrderIds } from '../../src/db/customers'
 import { getOrder } from '../../src/db/orders'
+import { listCustomerPrescriptions } from '../../src/db/prescriptions'
+import { getOffers } from '../../src/db/queries'
 import { ORDER_STATES, formatPKR } from '../../src/data'
+import RxConvert from './RxConvert'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,8 +28,13 @@ export default async function AccountPage() {
   }
 
   const db = await getDb()
-  const ids = await listCustomerOrderIds(db, session.user.email)
+  const [ids, prescriptions, offerRows] = await Promise.all([
+    listCustomerOrderIds(db, session.user.email),
+    listCustomerPrescriptions(db, session.user.email),
+    getOffers(db, { area: 'gulshan' }),
+  ])
   const orders = await Promise.all(ids.map((id) => getOrder(db, id)))
+  const offers = offerRows.filter((o) => o.qty > 0)
 
   return (
     <main className="page">
@@ -53,6 +61,30 @@ export default async function AccountPage() {
               ))}
             </div>
           )}
+          <section style={{ marginTop: 32 }}>
+            <h2>Prescriptions</h2>
+            {prescriptions.length === 0 ? (
+              <p className="section-lead">No prescriptions yet. <Link href="/rx" className="text-link">Upload a prescription</Link></p>
+            ) : (
+              <ul className="orders-list" style={{ marginTop: 16 }}>
+                {prescriptions.map((p) => (
+                  <li key={p.id} className="portal-order">
+                    <div>
+                      <strong>{p.fileName}</strong>
+                      <span className="order-number" style={{ fontVariantNumeric: 'tabular-nums' }}>{p.status}</span>
+                      <span>uploaded <span className="order-number" style={{ fontVariantNumeric: 'tabular-nums' }}>{new Date(p.uploadedAt).toLocaleString()}</span></span>
+                      {p.notes ? <span>Notes: {p.notes}</span> : null}
+                      {p.alternatives ? <span>Alternatives: {p.alternatives}</span> : null}
+                      {p.orderId ? <span>Order <Link href={`/track?id=${p.orderId}`} className="text-link order-number">#{p.orderId}</Link></span> : null}
+                    </div>
+                    {p.status === 'approved' && !p.orderId ? (
+                      <RxConvert prescriptionId={p.id} offers={offers} />
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       </section>
     </main>

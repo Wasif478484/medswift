@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getDb } from '../../../../../src/db/client'
 import { getStaffRole } from '../../../../../src/db/staff'
 import { signMobileToken } from '../../../../../src/auth-mobile'
+import { isStaffRole } from '../../../../../src/auth-guards'
 
 export async function POST(request: Request) {
   let email = ''
@@ -14,7 +15,10 @@ export async function POST(request: Request) {
   if (!email) return NextResponse.json({ error: 'Email required' }, { status: 400 })
 
   const staff = await getStaffRole(await getDb(), email)
-  if (!staff) return NextResponse.json({ error: 'Email is not on the staff allowlist' }, { status: 403 })
+  // Mobile tokens are issued to staff only, and only for valid staff roles.
+  if (!staff || !isStaffRole(staff.role)) {
+    return NextResponse.json({ error: 'Email is not on the staff allowlist' }, { status: 403 })
+  }
 
   const token = await signMobileToken({
     email: staff.email,

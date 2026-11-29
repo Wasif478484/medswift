@@ -5,6 +5,7 @@ import Resend from 'next-auth/providers/resend'
 import { getDb } from './db/client'
 import { getStaffRole } from './db/staff'
 import { ensureCustomer } from './db/customers'
+import { isRole } from './auth-guards'
 
 declare module 'next-auth' {
   interface Session {
@@ -49,7 +50,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async () => {
         if (user?.email) {
           const staff = await getStaffRole(db, user.email)
           if (staff) {
-            ;(token as any).role = staff.role
+            // Only ever emit known roles; unknown staff roles fall back to customer.
+            ;(token as any).role = isRole(staff.role) ? staff.role : 'customer'
             ;(token as any).pharmacyId = staff.pharmacyId ?? null
             ;(token as any).riderId = staff.riderId ?? null
           } else {
@@ -62,7 +64,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async () => {
         return token
       },
       async session({ session, token }) {
-        session.user.role = (token as any).role ?? null
+        const role = (token as any).role
+        session.user.role = isRole(role) ? role : null
         session.user.pharmacyId = (token as any).pharmacyId ?? null
         session.user.riderId = (token as any).riderId ?? null
         return session
