@@ -1,5 +1,5 @@
-import { neon } from '@neondatabase/serverless'
-import { drizzle as drizzleNeon } from 'drizzle-orm/neon-http'
+import { Pool } from '@neondatabase/serverless'
+import { drizzle as drizzleNeon } from 'drizzle-orm/neon-serverless'
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite'
 import { createEmbeddedClient } from './embedded'
 import { applyMigrations } from './migrate'
@@ -14,7 +14,8 @@ export function getDb(): Promise<Db> {
   if (!cached) {
     cached = (async () => {
       const url = process.env.DATABASE_URL
-      if (url) return drizzleNeon(neon(url), { schema })
+      // neon-serverless uses a WebSocket Pool, so db.transaction() works in production.
+      if (url) return drizzleNeon(new Pool({ connectionString: url }), { schema })
 
       const client = await createEmbeddedClient()
       await applyMigrations(client)

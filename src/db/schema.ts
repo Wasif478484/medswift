@@ -1,5 +1,8 @@
+import { sql } from 'drizzle-orm'
 import {
   boolean,
+  check,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -8,6 +11,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import type { AreaId } from '../data'
 
@@ -51,7 +55,12 @@ export const stockEntries = pgTable(
     qty: integer('qty').notNull(),
     expiry: text('expiry').notNull(),
   },
-  (table) => [primaryKey({ columns: [table.pharmacyId, table.medicineId] })],
+  (table) => [
+    primaryKey({ columns: [table.pharmacyId, table.medicineId] }),
+    check('stock_entries_qty_nonnegative', sql`${table.qty} >= 0`),
+    check('stock_entries_price_nonnegative', sql`${table.price} >= 0`),
+    index('stock_entries_expiry_idx').on(table.expiry),
+  ],
 )
 
 export const users = pgTable('user', {
@@ -115,17 +124,29 @@ export const verifications = pgTable('verifications', {
   status: text('status').notNull().default('pending'),
 })
 
-export const prescriptions = pgTable('prescriptions', {
-  id: text('id').primaryKey(),
-  fileName: text('file_name').notNull(),
-  url: text('url').notNull(),
-  status: text('status').notNull().default('pending'),
-  notes: text('notes'),
-  alternatives: text('alternatives'),
-  orderId: integer('order_id'),
-  customerEmail: text('customer_email'),
-  uploadedAt: timestamp('uploaded_at', { mode: 'date' }).notNull().defaultNow(),
-})
+export const prescriptions = pgTable(
+  'prescriptions',
+  {
+    id: text('id').primaryKey(),
+    fileName: text('file_name').notNull(),
+    url: text('url').notNull(),
+    status: text('status').notNull().default('pending'),
+    notes: text('notes'),
+    alternatives: text('alternatives'),
+    orderId: integer('order_id').references(() => orders.id, { onDelete: 'set null' }),
+    customerEmail: text('customer_email'),
+    assignedPharmacyId: text('assigned_pharmacy_id').references(() => pharmacies.id),
+    reviewedBy: text('reviewed_by'),
+    reviewedAt: timestamp('reviewed_at', { mode: 'date' }),
+    rejectionReason: text('rejection_reason'),
+    uploadedAt: timestamp('uploaded_at', { mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('prescriptions_customer_email_idx').on(table.customerEmail),
+    index('prescriptions_status_idx').on(table.status),
+    index('prescriptions_assigned_pharmacy_idx').on(table.assignedPharmacyId),
+  ],
+)
 
 export const flags = pgTable('flags', {
   id: text('id').primaryKey(),
@@ -150,34 +171,66 @@ export const staff = pgTable('staff', {
   pushPlatform: text('push_platform'),
 })
 
-export const orders = pgTable('orders', {
-  id: serial('id').primaryKey(),
-  orderNumber: text('order_number').notNull().unique(),
-  pharmacyId: text('pharmacy_id')
-    .notNull()
-    .references(() => pharmacies.id),
-  area: text('area').notNull(),
-  payment: text('payment').notNull(),
-  status: integer('status').notNull().default(0),
-  subtotal: integer('subtotal').notNull(),
-  fee: integer('fee').notNull(),
-  total: integer('total').notNull(),
-  customerEmail: text('customer_email'),
-  rerouted: boolean('rerouted').notNull().default(false),
-  placedAt: timestamp('placed_at', { mode: 'date' }).notNull().defaultNow(),
-})
+export const orders = pgTable(
+  'orders',
+  {
+    id: serial('id').primaryKey(),
+    orderNumber: text('order_number').notNull().unique(),
+    trackToken: text('track_token').notNull().unique(),
+    pharmacyId: text('pharmacy_id')
+      .notNull()
+      .references(() => pharmacies.id),
+    area: text('area').notNull(),
+    payment: text('payment').notNull(),
+    status: integer('status').notNull().default(0),
+    subtotal: integer('subtotal').notNull(),
+    fee: integer('fee').notNull(),
+    total: integer('total').notNull(),
+    customerEmail: text('customer_email'),
+    riderId: text('rider_id'),
+    rerouted: boolean('rerouted').notNull().default(false),
+    placedAt: timestamp('placed_at', { mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('orders_customer_email_placed_at_idx').on(table.customerEmail, table.placedAt),
+    index('orders_status_idx').on(table.status),
+    index('orders_pharmacy_id_idx').on(table.pharmacyId),
+  ],
+)
 
-export const orderLines = pgTable('order_lines', {
-  id: serial('id').primaryKey(),
-  orderId: integer('order_id')
-    .notNull()
-    .references(() => orders.id, { onDelete: 'cascade' }),
-  medicineId: text('medicine_id')
-    .notNull()
-    .references(() => medicines.id),
-  qty: integer('qty').notNull(),
-  price: integer('price').notNull(),
-})
+export const orderLines = pgTable(
+  'order_lines',
+  {
+    id: serial('id').primaryKey(),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    medicineId: text('medicine_id')
+      .notNull()
+      .references(() => medicines.id),
+    qty: integer('qty').notNull(),
+    price: integer('price').notNull(),
+  },
+  (table) => [
+    uniqueIndex('order_lines_order_medicine_idx').on(table.orderId, table.medicineId),
+    check('order_lines_qty_positive', sql`${table.qty} > 0`),
+  ],
+)
+
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: serial('id').primaryKey(),
+    actorEmail: text('actor_email'),
+    actorRole: text('actor_role'),
+    action: text('action').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+    createdAt: timestamp('created_at', { mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [index('audit_log_created_at_idx').on(table.createdAt)],
+)
 
 export const schema = {
   medicines,
@@ -194,4 +247,5 @@ export const schema = {
   verifications,
   flags,
   prescriptions,
+  auditLog,
 }

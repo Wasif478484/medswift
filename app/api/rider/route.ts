@@ -13,12 +13,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const identity = await requireApiRole(request, 'rider')
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!identity.riderId) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   const body = await request.json()
   const db = await getDb()
   const result = body.action === 'accept'
-    ? await riderAccept(db, Number(body.orderId))
+    ? await riderAccept(db, Number(body.orderId), identity.riderId)
     : body.action === 'advance'
-      ? await riderAdvance(db, Number(body.orderId))
+      ? await riderAdvance(db, Number(body.orderId), identity.riderId)
       : null
   return NextResponse.json(result)
 }

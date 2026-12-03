@@ -11,6 +11,7 @@
     "test:smoke": "tsx --test tests/smoke.test.mjs",
     "validate:tokens": "node scripts/validate-tokens.mjs",
     "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed.ts",
     "lint": "oxlint"
   },

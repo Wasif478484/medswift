@@ -1,4 +1,5 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { and, eq, gte, sql } from 'drizzle-orm'
 import { deliveryFee, freeDeliveryOver } from '../data'
 import type { AreaId, PaymentMethod } from '../data'
 import { medicines, orderLines, orders, pharmacies, stockEntries } from './schema'
@@ -8,7 +9,7 @@ import type { Db } from './types'
 export interface PlaceOrderLine {
   medicineId: string
   qty: number
-  price: number
+  price?: number
 }
 
 export interface PlaceOrderInput {
@@ -20,12 +21,23 @@ export interface PlaceOrderInput {
 }
 
 export async function createOrder(db: Db, input: PlaceOrderInput) {
-  return db.transaction(async (tx) => {
-    const subtotal = input.lines.reduce((sum, line) => sum + line.price * line.qty, 0)
-    const fee = subtotal >= freeDeliveryOver ? 0 : deliveryFee
-    const total = subtotal + fee
+  if (!input.pharmacyId || !Array.isArray(input.lines) || input.lines.length === 0) {
+    throw new Error('Invalid order')
+  }
+  // Merge duplicate medicine lines before checking stock so each unit is reserved once.
+  const merged = new Map<string, number>()
+  for (const line of input.lines) {
+    if (!line.medicineId || !Number.isInteger(line.qty) || line.qty <= 0) {
+      throw new Error('Invalid order line')
+    }
+    merged.set(line.medicineId, (merged.get(line.medicineId) ?? 0) + line.qty)
+  }
+  const lines = [...merged].map(([medicineId, qty]) => ({ medicineId, qty }))
 
-    for (const line of input.lines) {
+  return db.transaction(async (tx) => {
+    // Prices come from the live shelf inside the transaction; client prices are ignored.
+    const priced: { medicineId: string; qty: number; price: number }[] = []
+    for (const line of lines) {
       const stock = await tx
         .select()
         .from(stockEntries)
@@ -38,7 +50,13 @@ export async function createOrder(db: Db, input: PlaceOrderInput) {
       if (!stock[0] || stock[0].qty < line.qty) {
         throw new Error(`Insufficient stock for ${line.medicineId}`)
       }
+      priced.push({ ...line, price: stock[0].price })
     }
+
+    const subtotal = priced.reduce((sum, line) => sum + line.price * line.qty, 0)
+    const fee = subtotal >= freeDeliveryOver ? 0 : deliveryFee
+    const total = subtotal + fee
+    const draftNumber = `pending-${randomUUID()}`
 
     const [order] = await tx
       .insert(orders)
@@ -51,7 +69,8 @@ export async function createOrder(db: Db, input: PlaceOrderInput) {
         fee,
         total,
         customerEmail: input.customerEmail ?? null,
-        orderNumber: 'pending',
+        orderNumber: draftNumber,
+        trackToken: randomUUID().replace(/-/g, ''),
       })
       .returning()
 
@@ -61,7 +80,7 @@ export async function createOrder(db: Db, input: PlaceOrderInput) {
       .where(eq(orders.id, order.id))
 
     await tx.insert(orderLines).values(
-      input.lines.map((line) => ({
+      priced.map((line) => ({
         orderId: order.id,
         medicineId: line.medicineId,
         qty: line.qty,
@@ -69,16 +88,20 @@ export async function createOrder(db: Db, input: PlaceOrderInput) {
       })),
     )
 
-    for (const line of input.lines) {
-      await tx
+    for (const line of priced) {
+      // Conditional decrement prevents overselling when two buyers reserve the last unit.
+      const reserved = await tx
         .update(stockEntries)
         .set({ qty: sql`${stockEntries.qty} - ${line.qty}` })
         .where(
           and(
             eq(stockEntries.pharmacyId, input.pharmacyId),
             eq(stockEntries.medicineId, line.medicineId),
+            gte(stockEntries.qty, line.qty),
           ),
         )
+        .returning()
+      if (!reserved[0]) throw new Error(`Insufficient stock for ${line.medicineId}`)
     }
 
     return getOrder(tx as Db, order.id)
@@ -103,6 +126,8 @@ export async function getOrder(db: Db, id: number | string) {
   return {
     id: order.id,
     orderNumber: order.orderNumber,
+    trackToken: order.trackToken,
+    riderId: order.riderId,
     pharmacy: pharmacy
       ? {
           id: pharmacy.id,
@@ -162,7 +187,16 @@ export async function pharmacyAction(
 ) {
   const order = await getOrder(db, orderId)
   if (!order) return null
-if (action === 'reject') {
+  const legal =
+    action === 'reject'
+      ? (order.status === 0 || order.status === 1) && !order.rerouted
+      : action === 'accept'
+        ? order.status <= 1
+        : action === 'ready'
+          ? order.status === 2
+          : order.status === 3
+  if (!legal) return null
+  if (action === 'reject') {
     return db.transaction(async (tx) => {
       const currentPharmacyId = order.pharmacy?.id ?? ''
       for (const line of order.lines) {
@@ -194,15 +228,18 @@ if (action === 'reject') {
         }
         if (!available) continue
         for (const line of order.lines) {
-          await tx
+          const reserved = await tx
             .update(stockEntries)
             .set({ qty: sql`${stockEntries.qty} - ${line.qty}` })
             .where(
               and(
                 eq(stockEntries.pharmacyId, candidate.id),
                 eq(stockEntries.medicineId, line.medicine.id),
+                gte(stockEntries.qty, line.qty),
               ),
             )
+            .returning()
+          if (!reserved[0]) throw new Error('Insufficient stock during re-routing')
         }
         await tx
           .update(orders)
@@ -214,10 +251,7 @@ if (action === 'reject') {
       return getOrder(tx as Db, order.id)
     })
   }
-  let next = order.status
-  if (action === 'accept') next = Math.max(next, 2)
-  if (action === 'ready') next = Math.max(next, 3)
-  if (action === 'complete') next = Math.max(next, 4)
+  const next = action === 'accept' ? 2 : action === 'ready' ? 3 : 4
   await db.update(orders).set({ status: next }).where(eq(orders.id, order.id))
   return getOrder(db, order.id)
 }
@@ -229,16 +263,17 @@ export async function listReadyOrders(db: Db) {
   return result.filter(Boolean)
 }
 
-export async function riderAccept(db: Db, orderId: number | string) {
+export async function riderAccept(db: Db, orderId: number | string, riderId: string) {
   const order = await getOrder(db, orderId)
   if (!order || order.status !== 3) return null
-  await db.update(orders).set({ status: 4 }).where(eq(orders.id, order.id))
+  if (order.riderId && order.riderId !== riderId) return null
+  await db.update(orders).set({ status: 4, riderId }).where(eq(orders.id, order.id))
   return getOrder(db, order.id)
 }
 
-export async function riderAdvance(db: Db, orderId: number | string) {
+export async function riderAdvance(db: Db, orderId: number | string, riderId: string) {
   const order = await getOrder(db, orderId)
-  if (!order || order.status !== 4) return null
+  if (!order || order.status !== 4 || order.riderId !== riderId) return null
   await db.update(orders).set({ status: 5 }).where(eq(orders.id, order.id))
   return getOrder(db, order.id)
 }
@@ -250,3 +285,4 @@ export async function advanceOrder(db: Db, id: number | string) {
   await db.update(orders).set({ status: next }).where(eq(orders.id, order.id))
   return getOrder(db, order.id)
 }
+
