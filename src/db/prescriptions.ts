@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { prescriptions } from './schema'
 import type { Db } from './types'
 
@@ -49,6 +49,22 @@ export async function setPrescriptionOrderId(db: Db, id: string, orderId: number
   await db.update(prescriptions).set({ orderId }).where(eq(prescriptions.id, id))
 }
 
+// Atomic one-to-one link: a second concurrent claim cannot overwrite the first.
+export async function linkPrescriptionOrder(db: Db, id: string, orderId: number) {
+  const updated = await db
+    .update(prescriptions)
+    .set({ orderId })
+    .where(
+      and(
+        eq(prescriptions.id, id),
+        eq(prescriptions.status, 'approved'),
+        isNull(prescriptions.orderId),
+      ),
+    )
+    .returning()
+  if (!updated[0]) throw new Error('Prescription is not approved or is already linked')
+}
+
 export async function getPrescription(db: Db, id: string) {
   return db.select().from(prescriptions).where(eq(prescriptions.id, id)).then((r) => r[0] ?? null)
 }
@@ -87,3 +103,4 @@ export async function setPrescriptionReview(db: Db, id: string, review: Prescrip
   if (review.status === 'approved') set.rejectionReason = null
   await db.update(prescriptions).set(set).where(eq(prescriptions.id, id))
 }
+

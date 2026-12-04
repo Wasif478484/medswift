@@ -6,16 +6,27 @@ import { auth } from '../../../../src/auth'
 import { claimsFromRequest } from '../../../../src/auth-mobile'
 
 async function callerIdentity(request: Request) {
-  let session: { user?: { email?: string | null; role?: string | null; pharmacyId?: string | null; riderId?: string | null } } | null = null
+  const staff = await requireApiRole(request, 'pharmacy', 'rider', 'admin')
+  if (staff) {
+    return {
+      email: staff.email,
+      role: staff.role,
+      pharmacyId: staff.pharmacyId,
+      riderId: staff.riderId,
+    }
+  }
+  let session: { user?: { email?: string | null; role?: string | null } } | null = null
   try { session = await auth() } catch { session = null }
   const claims = await claimsFromRequest(request).catch(() => null)
   const email = session?.user?.email ?? claims?.email ?? null
-  const role = (session?.user?.role ?? claims?.role ?? null) as string | null
-  const pharmacyId = session?.user?.pharmacyId ?? claims?.pharmacyId ?? null
-  const riderId = session?.user?.riderId ?? claims?.riderId ?? null
-  return { email, role: role as 'customer' | 'pharmacy' | 'rider' | 'admin' | null, pharmacyId, riderId }
+  const role = session?.user?.role ?? claims?.role ?? null
+  return {
+    email,
+    role: role === 'customer' ? 'customer' as const : null,
+    pharmacyId: null,
+    riderId: null,
+  }
 }
-
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const db = await getDb()
@@ -56,3 +67,4 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!order) return Response.json({ error: 'Illegal transition' }, { status: 400 })
   return Response.json(order)
 }
+

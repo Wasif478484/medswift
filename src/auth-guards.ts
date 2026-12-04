@@ -50,9 +50,10 @@ export async function assertRole(...roles: Role[]) {
   if (isStaffRole(role)) {
     const live = await liveStaffIdentity(session.user.email, role)
     if (!live) throw new Error('Forbidden')
-    return { session, role }
+    // Use live IDs, not stale JWT claims, for tenant scoping in Server Actions.
+    return { session, role, identity: live }
   }
-  return { session, role }
+  return { session, role, identity: null }
 }
 
 export async function requireApiRole(request: Request, ...roles: Role[]) {

@@ -13,11 +13,11 @@ function revalidateRx() {
 }
 
 async function scopedPending(id: string) {
-  const { session, role } = await assertRole('pharmacy', 'admin')
+  const { session, role, identity } = await assertRole('pharmacy', 'admin')
   const db = await getDb()
   const prescription = await getPrescription(db, id)
   if (!prescription) throw new Error('Not found')
-  if (role === 'pharmacy' && prescription.assignedPharmacyId !== session.user.pharmacyId) throw new Error('Forbidden')
+  if (role === 'pharmacy' && prescription.assignedPharmacyId !== identity?.pharmacyId) throw new Error('Forbidden')
   if (prescription.status !== 'pending') throw new Error('Not pending')
   return { session, role, db }
 }
@@ -58,3 +58,4 @@ export async function rejectPrescription(id: string, notes?: string) {
   })
   revalidateRx()
 }
+

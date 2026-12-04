@@ -13,15 +13,16 @@ export async function listReadyOrdersAction() {
 }
 
 export async function acceptRiderJob(orderId: number) {
-  const { session } = await assertRole('rider')
-  if (!session.user.riderId) throw new Error('Forbidden')
-  await riderAccept(await getDb(), orderId, session.user.riderId)
+  const { identity } = await assertRole('rider')
+  if (!identity?.riderId) throw new Error('Forbidden')
+  await riderAccept(await getDb(), orderId, identity.riderId)
   revalidatePath('/rider')
 }
 
 export async function advanceRiderJob(orderId: number) {
-  const { session } = await assertRole('rider')
-  if (!session.user.riderId) throw new Error('Forbidden')
-  await riderAdvance(await getDb(), orderId, session.user.riderId)
+  const { identity } = await assertRole('rider')
+  if (!identity?.riderId) throw new Error('Forbidden')
+  await riderAdvance(await getDb(), orderId, identity.riderId)
   revalidatePath('/rider')
 }
+

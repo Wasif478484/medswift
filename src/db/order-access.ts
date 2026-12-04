@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { isStaffRole } from '../auth-guards'
+
 import type { Role } from '../auth-guards'
 import { orders } from './schema'
 import type { Db } from './types'
@@ -38,7 +38,10 @@ export async function getOrderRecord(db: Db, id: number | string): Promise<Order
 
 export function canReadOrder(order: OrderRecord, identity: OrderIdentity, token?: string | null): boolean {
   if (token && order.trackToken === token) return true
-  if (isStaffRole(identity.role)) return true
+  if (identity.role === 'admin') return true
+  // Staff must still be scoped to the order they actually serve.
+  if (identity.role === 'pharmacy') return identity.pharmacyId === order.pharmacyId
+  if (identity.role === 'rider') return !order.riderId || order.riderId === identity.riderId
   if (identity.email && order.customerEmail === identity.email) return true
   return false
 }
@@ -47,3 +50,4 @@ export function canPharmacyActOnOrder(order: OrderRecord, identity: OrderIdentit
   if (identity.role === 'admin') return true
   return identity.role === 'pharmacy' && identity.pharmacyId === order.pharmacyId
 }
+

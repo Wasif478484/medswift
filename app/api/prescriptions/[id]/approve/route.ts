@@ -1,5 +1,7 @@
+import { eq } from 'drizzle-orm'
 import { getDb } from '../../../../../src/db/client'
-import { getPrescription, setPrescriptionReview } from '../../../../../src/db/prescriptions'
+import { getPrescription, linkPrescriptionOrder, setPrescriptionReview } from '../../../../../src/db/prescriptions'
+import { orders } from '../../../../../src/db/schema'
 import { requireApiRole } from '../../../../../src/auth-guards'
 import { logAudit } from '../../../../../src/db/audit'
 
@@ -19,7 +21,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const body = await request.json().catch(() => ({}))
   const notes = body.notes === undefined ? undefined : (body.notes ?? null)
   const alternatives = body.alternatives === undefined ? undefined : (body.alternatives ?? null)
-  // orderId is NOT accepted here; linking an order goes through the validated /link-order route.
   await setPrescriptionReview(db, id, {
     status: 'approved',
     notes,
@@ -27,6 +28,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     reviewedBy: identity.email,
     rejectionReason: null,
   })
+  // Backwards-compatible optional orderId, but only through the validated, atomic link path.
+  if (Number.isInteger(body.orderId)) {
+    const order = await db.select().from(orders).where(eq(orders.id, body.orderId)).then((r) => r[0])
+    if (!order) return Response.json({ error: 'Order not found' }, { status: 404 })
+    if (identity.role === 'pharmacy' && order.pharmacyId !== identity.pharmacyId) {
+      return Response.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    try {
+      await linkPrescriptionOrder(db, id, body.orderId)
+    } catch (err) {
+      return Response.json({ error: (err as Error).message }, { status: 400 })
+    }
+  }
   await logAudit(db, {
     actorEmail: identity.email,
     actorRole: identity.role,

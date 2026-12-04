@@ -21,7 +21,11 @@ async function countRows(table) {
 function request(key) {
   return new Request('http://localhost/api/orders', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': key,
+      Cookie: 'medswift_guest=0123456789abcdef0123456789abcdef',
+    },
     body: JSON.stringify({
       pharmacyId: 'amin',
       area: 'gulshan',

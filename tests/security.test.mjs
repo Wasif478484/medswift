@@ -27,6 +27,12 @@ test('order reads require token, ownership or staff; pharmacy scope enforced', (
   assert.equal(canReadOrder(order, { email: 'b@x', role: 'customer' }, null), false)
   assert.equal(canReadOrder(order, { email: null, role: null }, null), false)
   assert.equal(canReadOrder(order, { email: null, role: 'pharmacy', pharmacyId: 'amin' }, null), true)
+  assert.equal(canReadOrder(order, { email: null, role: 'pharmacy', pharmacyId: 'other' }, null), false)
+  // Unassigned ready jobs are the shared rider job pool; assigned jobs are private to their rider.
+  assert.equal(canReadOrder(order, { email: null, role: 'rider', riderId: 'r1' }, null), true)
+  assert.equal(canReadOrder(order, { email: null, role: 'rider', riderId: null }, null), true)
+  assert.equal(canReadOrder({ ...order, riderId: 'r1' }, { email: null, role: 'rider', riderId: 'r2' }, null), false)
+  assert.equal(canReadOrder({ ...order, riderId: 'r1' }, { email: null, role: 'rider', riderId: 'r1' }, null), true)
   assert.equal(canPharmacyActOnOrder(order, { email: null, role: 'pharmacy', pharmacyId: 'other' }), false)
   assert.equal(canPharmacyActOnOrder(order, { email: null, role: 'pharmacy', pharmacyId: 'amin' }), true)
   assert.equal(canPharmacyActOnOrder(order, { email: null, role: 'customer' }), false)

@@ -7,6 +7,10 @@ import { isStaffRole } from '../../../../../src/auth-guards'
 import { logAudit } from '../../../../../src/db/audit'
 import { verificationTokens } from '../../../../../src/db/schema'
 
+const CODE_TTL_MS = 10 * 60 * 1000
+const MAX_ATTEMPTS = 10
+const attempts = new Map<string, { count: number; resetAt: number }>()
+
 export async function POST(request: Request) {
   let email = ''
   let code = ''
@@ -28,9 +32,18 @@ export async function POST(request: Request) {
   }
 
   const identifier = `mobile:${staff.email.toLowerCase()}`
-  const match = await db
-    .select()
-    .from(verificationTokens)
+  const now = Date.now()
+  const recent = attempts.get(identifier)
+  if (recent && recent.resetAt > now) {
+    if (recent.count >= MAX_ATTEMPTS) return NextResponse.json({ error: 'Too many attempts' }, { status: 429 })
+    recent.count += 1
+  } else {
+    attempts.set(identifier, { count: 1, resetAt: now + CODE_TTL_MS })
+  }
+
+  // Conditional DELETE is the single-use gate: only one concurrent request can consume a code.
+  const consumed = await db
+    .delete(verificationTokens)
     .where(
       and(
         eq(verificationTokens.identifier, identifier),
@@ -38,10 +51,8 @@ export async function POST(request: Request) {
         gt(verificationTokens.expires, new Date()),
       ),
     )
-    .then((rows) => rows[0])
-
-  if (!match) return NextResponse.json({ error: 'Invalid or expired code' }, { status: 401 })
-  await db.delete(verificationTokens).where(eq(verificationTokens.identifier, identifier)) // single use
+    .returning()
+  if (!consumed[0]) return NextResponse.json({ error: 'Invalid or expired code' }, { status: 401 })
 
   const token = await signMobileToken({
     email: staff.email,
@@ -64,3 +75,4 @@ export async function POST(request: Request) {
     riderId: staff.riderId,
   })
 }
+

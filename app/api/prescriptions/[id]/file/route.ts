@@ -4,7 +4,7 @@ import { auth } from '../../../../../src/auth'
 import { claimsFromRequest } from '../../../../../src/auth-mobile'
 import { getDb } from '../../../../../src/db/client'
 import { getPrescription } from '../../../../../src/db/prescriptions'
-
+import { requireApiRole } from '../../../../../src/auth-guards'
 import { logAudit } from '../../../../../src/db/audit'
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -25,10 +25,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const callerEmail = session?.user?.email ?? claims?.email ?? null
   const role = session?.user?.role ?? claims?.role ?? null
   const isOwner = !!callerEmail && prescription.customerEmail === callerEmail
-  const callerPharmacyId = session?.user?.pharmacyId ?? claims?.pharmacyId ?? null
+  const staff = await requireApiRole(request, 'pharmacy', 'admin')
   const isReviewer =
-    role === 'admin' ||
-    (role === 'pharmacy' && !!callerPharmacyId && prescription.assignedPharmacyId === callerPharmacyId)
+    !!staff &&
+    (staff.role === 'admin' ||
+      (staff.role === 'pharmacy' && !!staff.pharmacyId && prescription.assignedPharmacyId === staff.pharmacyId))
   if (!isOwner && !isReviewer) {
     return new Response('Forbidden', { status: 403 })
   }

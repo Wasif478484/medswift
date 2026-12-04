@@ -146,7 +146,8 @@ export default async function AdminPage() {
               ))}
             </ul>
           )}
-        
+        </section>
+
         <section className="panel">
           <div className="panel-head"><div><h2>Assign prescriptions</h2><p className="panel-sub">{unassignedRx.length} unassigned</p></div></div>
           {unassignedRx.length === 0 ? <p className="panel-sub">No unassigned prescriptions.</p> : (
@@ -163,8 +164,6 @@ export default async function AdminPage() {
             </ul>
           )}
         </section>
-
-</section>
       </div>
     </main>
   )

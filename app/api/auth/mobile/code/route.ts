@@ -9,6 +9,8 @@ import { logAudit } from '../../../../../src/db/audit'
 import { verificationTokens } from '../../../../../src/db/schema'
 
 const CODE_TTL_MS = 10 * 60 * 1000
+const MAX_CODES_PER_WINDOW = 5
+const requests = new Map<string, { count: number; resetAt: number }>()
 
 export async function POST(request: Request) {
   let email = ''
@@ -28,36 +30,51 @@ export async function POST(request: Request) {
   }
 
   const identifier = `mobile:${staff.email.toLowerCase()}`
-  const code = String(randomInt(100000, 1000000)).padStart(6, '0')
-  const expires = new Date(Date.now() + CODE_TTL_MS)
+  const now = Date.now()
+  const recent = requests.get(identifier)
+  if (recent && recent.resetAt > now) {
+    if (recent.count >= MAX_CODES_PER_WINDOW) {
+      return NextResponse.json({ error: 'Too many code requests' }, { status: 429 })
+    }
+    recent.count += 1
+  } else {
+    requests.set(identifier, { count: 1, resetAt: now + CODE_TTL_MS })
+  }
+  if (requests.size > 500) {
+    for (const [key, value] of requests) if (value.resetAt <= now) requests.delete(key)
+  }
 
-  await db.delete(verificationTokens).where(eq(verificationTokens.identifier, identifier))
-  await db.insert(verificationTokens).values({ identifier, token: code, expires })
+  const resendKey = process.env.RESEND_API_KEY
+  const from = process.env.EMAIL_FROM
+  if (!resendKey || !from) {
+    // Never mint a code that cannot be delivered, and never return it to the caller.
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json({ error: 'Email delivery is not configured' }, { status: 503 })
+    }
+    console.log(`[MedSwift] email delivery is not configured; no code issued for ${staff.email}`)
+    return NextResponse.json({ error: 'Email delivery is not configured' }, { status: 503 })
+  }
+
+  const code = String(randomInt(100000, 1000000))
+  const expires = new Date(now + CODE_TTL_MS)
+  // Atomic rotation: concurrent requests cannot leave multiple valid codes.
+  await db.transaction(async (tx) => {
+    await tx.delete(verificationTokens).where(eq(verificationTokens.identifier, identifier))
+    await tx.insert(verificationTokens).values({ identifier, token: code, expires })
+  })
   await logAudit(db, {
     actorEmail: staff.email,
     actorRole: staff.role,
     action: 'mobileCodeRequested',
     entityType: 'staff',
     entityId: staff.email,
-  }) // never log the code itself
+  }) // never log or return the code
 
-  const resendKey = process.env.RESEND_API_KEY
-  const from = process.env.EMAIL_FROM
-  if (resendKey && from) {
-    const resend = new Resend(resendKey)
-    await resend.emails.send({
-      from,
-      to: staff.email,
-      subject: 'Your MedSwift sign-in code',
-      text: `Your MedSwift sign-in code is ${code}. It expires in 10 minutes.`,
-    })
-    return NextResponse.json({ ok: true, sent: true })
-  }
-
-  // Safe fallback: no email provider configured.
-  if (process.env.NODE_ENV === 'production') {
-    return NextResponse.json({ error: 'Email delivery is not configured' }, { status: 503 })
-  }
-  console.log(`[MedSwift] mobile sign-in code for ${staff.email}: ${code}`)
-  return NextResponse.json({ ok: true, sent: false, code })
+  await new Resend(resendKey).emails.send({
+    from,
+    to: staff.email,
+    subject: 'Your MedSwift sign-in code',
+    text: `Your MedSwift sign-in code is ${code}. It expires in 10 minutes.`,
+  })
+  return NextResponse.json({ ok: true, sent: true })
 }

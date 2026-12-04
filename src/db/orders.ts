@@ -9,7 +9,6 @@ import type { Db } from './types'
 export interface PlaceOrderLine {
   medicineId: string
   qty: number
-  price?: number
 }
 
 export interface PlaceOrderInput {
@@ -35,6 +34,9 @@ export async function createOrder(db: Db, input: PlaceOrderInput) {
   const lines = [...merged].map(([medicineId, qty]) => ({ medicineId, qty }))
 
   return db.transaction(async (tx) => {
+    // Never accept orders from a closed or unverified pharmacy.
+    const store = await tx.select().from(pharmacies).where(eq(pharmacies.id, input.pharmacyId)).then((r) => r[0])
+    if (!store || !store.open || !store.verified) throw new Error('Pharmacy is not open for orders')
     // Prices come from the live shelf inside the transaction; client prices are ignored.
     const priced: { medicineId: string; qty: number; price: number }[] = []
     for (const line of lines) {
@@ -194,10 +196,15 @@ export async function pharmacyAction(
         ? order.status <= 1
         : action === 'ready'
           ? order.status === 2
-          : order.status === 3
+          : action === 'complete' && order.status === 3
   if (!legal) return null
   if (action === 'reject') {
     return db.transaction(async (tx) => {
+      // Re-check under the transaction so concurrent rejects cannot restock twice.
+      const currentOrder = await tx.select().from(orders).where(eq(orders.id, order.id)).then((r) => r[0])
+      if (!currentOrder || currentOrder.rerouted || (currentOrder.status !== 0 && currentOrder.status !== 1)) {
+        throw new Error('Illegal transition')
+      }
       const currentPharmacyId = order.pharmacy?.id ?? ''
       for (const line of order.lines) {
         await tx
@@ -210,7 +217,10 @@ export async function pharmacyAction(
             ),
           )
       }
-      const candidates = await tx.select().from(pharmacies).where(eq(pharmacies.open, true))
+      const candidates = await tx
+        .select()
+        .from(pharmacies)
+        .where(and(eq(pharmacies.open, true), eq(pharmacies.verified, true)))
       for (const candidate of candidates) {
         if (candidate.id === currentPharmacyId) continue
         let available = true
@@ -241,18 +251,30 @@ export async function pharmacyAction(
             .returning()
           if (!reserved[0]) throw new Error('Insufficient stock during re-routing')
         }
-        await tx
+        const moved = await tx
           .update(orders)
           .set({ pharmacyId: candidate.id, status: 1, rerouted: true })
-          .where(eq(orders.id, order.id))
+          .where(and(eq(orders.id, order.id), eq(orders.status, currentOrder.status), eq(orders.rerouted, false)))
+          .returning()
+        if (!moved[0]) throw new Error('Illegal transition')
         return getOrder(tx as Db, order.id)
       }
-      await tx.update(orders).set({ status: 0, rerouted: true }).where(eq(orders.id, order.id))
+      const held = await tx
+        .update(orders)
+        .set({ status: 0, rerouted: true })
+        .where(and(eq(orders.id, order.id), eq(orders.status, currentOrder.status), eq(orders.rerouted, false)))
+        .returning()
+      if (!held[0]) throw new Error('Illegal transition')
       return getOrder(tx as Db, order.id)
     })
   }
   const next = action === 'accept' ? 2 : action === 'ready' ? 3 : 4
-  await db.update(orders).set({ status: next }).where(eq(orders.id, order.id))
+  const updated = await db
+    .update(orders)
+    .set({ status: next })
+    .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
+    .returning()
+  if (!updated[0]) return null
   return getOrder(db, order.id)
 }
 
@@ -267,23 +289,26 @@ export async function riderAccept(db: Db, orderId: number | string, riderId: str
   const order = await getOrder(db, orderId)
   if (!order || order.status !== 3) return null
   if (order.riderId && order.riderId !== riderId) return null
-  await db.update(orders).set({ status: 4, riderId }).where(eq(orders.id, order.id))
+  const updated = await db
+    .update(orders)
+    .set({ status: 4, riderId })
+    .where(and(eq(orders.id, order.id), eq(orders.status, 3)))
+    .returning()
+  if (!updated[0]) return null
   return getOrder(db, order.id)
 }
 
 export async function riderAdvance(db: Db, orderId: number | string, riderId: string) {
   const order = await getOrder(db, orderId)
   if (!order || order.status !== 4 || order.riderId !== riderId) return null
-  await db.update(orders).set({ status: 5 }).where(eq(orders.id, order.id))
+  const updated = await db
+    .update(orders)
+    .set({ status: 5 })
+    .where(and(eq(orders.id, order.id), eq(orders.status, 4), eq(orders.riderId, riderId)))
+    .returning()
+  if (!updated[0]) return null
   return getOrder(db, order.id)
 }
 
-export async function advanceOrder(db: Db, id: number | string) {
-  const order = await getOrder(db, id)
-  if (!order) return null
-  const next = Math.min(5, order.status + 1)
-  await db.update(orders).set({ status: next }).where(eq(orders.id, order.id))
-  return getOrder(db, order.id)
-}
 
 

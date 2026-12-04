@@ -13,6 +13,7 @@ import {
 } from '../../../src/db/admin'
 import { getAdminMetrics } from '../../../src/db/metrics'
 import { isStaffRole, requireApiRole } from '../../../src/auth-guards'
+import { logAudit } from '../../../src/db/audit'
 
 const PRIMARY_ADMIN_EMAIL = 'admin@medswift.local'
 const normalizeEmail = (email: unknown) => String(email ?? '').trim().toLowerCase()
@@ -30,12 +31,25 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!await requireApiRole(request, 'admin')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const body = await request.json()
+  const identity = await requireApiRole(request, 'admin')
+  if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const body = await request.json().catch(() => null)
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Malformed JSON' }, { status: 400 })
   const db = await getDb()
   if (body.type === 'assignPrescription') {
+    const id = String(body.id ?? '').trim()
+    const pharmacyId = String(body.pharmacyId ?? '').trim()
+    if (!id || !pharmacyId) return NextResponse.json({ error: 'Prescription and pharmacy required' }, { status: 400 })
     const { assignPrescription } = await import('../../../src/db/prescriptions')
-    await assignPrescription(db, String(body.id), String(body.pharmacyId))
+    await assignPrescription(db, id, pharmacyId)
+    await logAudit(db, {
+      actorEmail: identity.email,
+      actorRole: 'admin',
+      action: 'assignPrescription',
+      entityType: 'prescription',
+      entityId: id,
+      metadata: { pharmacyId },
+    })
   }
   if (body.type === 'approve') await approveVerification(db, String(body.id))
   if (body.type === 'changes') await requestChanges(db, String(body.id))

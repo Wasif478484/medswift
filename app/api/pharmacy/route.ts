@@ -37,7 +37,11 @@ export async function POST(request: Request) {
     if (existing.pharmacy?.id !== identity.pharmacyId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
+    if (!['accept', 'reject', 'ready', 'complete'].includes(String(body.action))) {
+      return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
+    }
     const order = await pharmacyAction(db, orderId, body.action)
+    if (!order) return NextResponse.json({ error: 'Illegal transition' }, { status: 400 })
     return NextResponse.json(order)
   }
   if (body.type === 'prescription') {

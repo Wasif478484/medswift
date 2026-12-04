@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { auth } from '../../../src/auth'
 import { claimsFromRequest } from '../../../src/auth-mobile'
 import { getDb } from '../../../src/db/client'
@@ -66,14 +67,24 @@ export async function POST(request: Request) {
   })
 
   // Scope idempotency to caller + body so one user's key cannot replay another's order.
-  const scope = `${caller ?? 'guest'}:${stableStringify(validated)}`
+  // Anonymous guests get a scoped cookie so one guest cannot replay another's order.
+  const guestMatch = /(?:^|;\s*)medswift_guest=([a-f0-9]{32})/.exec(request.headers.get('cookie') ?? '')
+  const guestId = caller ? null : guestMatch?.[1] ?? randomUUID().replace(/-/g, '')
+  const scope = `${caller ?? `guest:${guestId}`}:${stableStringify(validated)}`
   const storeKey = key ? `${key}:${scope}` : null
+  const respond = (body: unknown, status = 200) => {
+    const res = Response.json(body, { status })
+    if (!caller && guestId) {
+      res.headers.append('Set-Cookie', `medswift_guest=${guestId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`)
+    }
+    return res
+  }
 
   if (storeKey) {
     const existing = idempotencyStore.get(storeKey)
     if (existing && existing.expires > Date.now()) {
-      if (existing.promise) return Response.json(await existing.promise)
-      if (existing.result !== undefined) return Response.json(existing.result)
+      if (existing.promise) return respond(await existing.promise)
+      if (existing.result !== undefined) return respond(existing.result)
     } else if (existing) {
       idempotencyStore.delete(storeKey)
     }
@@ -91,18 +102,18 @@ export async function POST(request: Request) {
         entry.promise = undefined
         entry.expires = Date.now() + IDEMPOTENCY_TTL_MS
       }
-      return Response.json(order)
-    } catch (err) {
+      return respond(order)
+    } catch {
       idempotencyStore.delete(storeKey)
-      return Response.json({ error: (err as Error).message }, { status: 400 })
+      return respond({ error: 'Could not place order' }, 400)
     }
   }
 
   try {
     const order = await createOrder(await getDb(), buildInput())
-    return Response.json(order)
-  } catch (err) {
-    return Response.json({ error: (err as Error).message }, { status: 400 })
+    return respond(order)
+  } catch {
+    return respond({ error: 'Could not place order' }, 400)
   }
 }
 
@@ -116,7 +127,8 @@ function validateOrderBody(body: unknown) {
   const payment = typeof b.payment === 'string' && (PAYMENT_METHODS as readonly string[]).includes(b.payment) ? b.payment : 'cod'
   if (!pharmacyId) return { ok: false as const, error: 'pharmacyId required' }
   if (!Array.isArray(b.lines) || b.lines.length === 0) return { ok: false as const, error: 'lines required' }
-  const lines: { medicineId: string; qty: number; price?: number }[] = []
+  if (b.lines.length > 50) return { ok: false as const, error: 'too many lines' }
+  const lines: { medicineId: string; qty: number }[] = []
   for (const raw of b.lines) {
     const line = (raw ?? {}) as Record<string, unknown>
     const medicineId = typeof line.medicineId === 'string' && line.medicineId.trim() ? line.medicineId.trim() : ''
@@ -134,3 +146,4 @@ function stableStringify(value: unknown): string {
   }
   return JSON.stringify(value)
 }
+
