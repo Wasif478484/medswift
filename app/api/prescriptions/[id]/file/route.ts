@@ -4,7 +4,7 @@ import { auth } from '../../../../../src/auth'
 import { claimsFromRequest } from '../../../../../src/auth-mobile'
 import { getDb } from '../../../../../src/db/client'
 import { getPrescription } from '../../../../../src/db/prescriptions'
-import { isStaffRole } from '../../../../../src/auth-guards'
+
 import { logAudit } from '../../../../../src/db/audit'
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -25,7 +25,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const callerEmail = session?.user?.email ?? claims?.email ?? null
   const role = session?.user?.role ?? claims?.role ?? null
   const isOwner = !!callerEmail && prescription.customerEmail === callerEmail
-  if (!isOwner && !isStaffRole(role)) {
+  const callerPharmacyId = session?.user?.pharmacyId ?? claims?.pharmacyId ?? null
+  const isReviewer =
+    role === 'admin' ||
+    (role === 'pharmacy' && !!callerPharmacyId && prescription.assignedPharmacyId === callerPharmacyId)
+  if (!isOwner && !isReviewer) {
     return new Response('Forbidden', { status: 403 })
   }
 
@@ -69,3 +73,4 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     },
   })
 }
+

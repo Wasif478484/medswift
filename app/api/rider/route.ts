@@ -7,7 +7,8 @@ export async function GET(request: Request) {
   const identity = await requireApiRole(request, 'rider')
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const orders = await listReadyOrders(await getDb())
-  return NextResponse.json(orders)
+  // Do not expose jobs already assigned to another rider.
+  return NextResponse.json(orders.filter((order) => order && (!order.riderId || order.riderId === identity.riderId)))
 }
 
 export async function POST(request: Request) {
