@@ -3,7 +3,7 @@ import { and, eq, gte, sql } from 'drizzle-orm'
 import { deliveryFee, freeDeliveryOver } from '../data'
 import type { AreaId, PaymentMethod } from '../data'
 import { medicines, orderLines, orders, pharmacies, stockEntries } from './schema'
-import { getDb } from './client'
+
 import type { Db } from './types'
 
 export interface PlaceOrderLine {
@@ -285,4 +285,5 @@ export async function advanceOrder(db: Db, id: number | string) {
   await db.update(orders).set({ status: next }).where(eq(orders.id, order.id))
   return getOrder(db, order.id)
 }
+
 

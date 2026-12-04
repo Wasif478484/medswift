@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { prescriptions } from './schema'
 import type { Db } from './types'
 
@@ -47,4 +47,43 @@ export async function setPrescriptionStatus(
 
 export async function setPrescriptionOrderId(db: Db, id: string, orderId: number | null) {
   await db.update(prescriptions).set({ orderId }).where(eq(prescriptions.id, id))
+}
+
+export async function getPrescription(db: Db, id: string) {
+  return db.select().from(prescriptions).where(eq(prescriptions.id, id)).then((r) => r[0] ?? null)
+}
+
+export async function listPrescriptionsForPharmacy(db: Db, pharmacyId: string, status?: string) {
+  // Unassigned prescriptions are not visible to a pharmacy; an admin assigns them.
+  const assigned = eq(prescriptions.assignedPharmacyId, pharmacyId)
+  if (status) return db.select().from(prescriptions).where(and(assigned, eq(prescriptions.status, status)))
+  return db.select().from(prescriptions).where(assigned)
+}
+
+export async function assignPrescription(db: Db, id: string, pharmacyId: string) {
+  await db.update(prescriptions).set({ assignedPharmacyId: pharmacyId }).where(eq(prescriptions.id, id))
+}
+
+export interface PrescriptionReview {
+  status: 'approved' | 'rejected'
+  notes?: string | null
+  alternatives?: string | null
+  reviewedBy?: string | null
+  rejectionReason?: string | null
+  orderId?: number | null
+}
+
+export async function setPrescriptionReview(db: Db, id: string, review: PrescriptionReview) {
+  // Partial update: `undefined` leaves a field untouched, explicit `null` clears it.
+  const set: Record<string, unknown> = {
+    status: review.status,
+    reviewedAt: new Date(),
+  }
+  if (review.notes !== undefined) set.notes = review.notes
+  if (review.alternatives !== undefined) set.alternatives = review.alternatives
+  if (review.reviewedBy !== undefined) set.reviewedBy = review.reviewedBy
+  if (review.rejectionReason !== undefined) set.rejectionReason = review.rejectionReason
+  if (review.orderId !== undefined) set.orderId = review.orderId
+  if (review.status === 'approved') set.rejectionReason = null
+  await db.update(prescriptions).set(set).where(eq(prescriptions.id, id))
 }

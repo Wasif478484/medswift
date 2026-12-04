@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm'
-import { flags, staff, verifications } from './schema'
+import { flags, prescriptions, staff, verifications } from './schema'
+import { logAudit } from './audit'
 import type { Db } from './types'
 import { isStaffRole, type StaffRole } from '../auth-guards'
 
@@ -12,7 +13,7 @@ export async function listAllVerifications(db: Db) {
 }
 
 export async function approveVerification(db: Db, id: string) {
-  await db.delete(verifications).where(eq(verifications.id, id))
+  await db.update(verifications).set({ status: 'approved' }).where(eq(verifications.id, id))
 }
 
 export async function requestChanges(db: Db, id: string) {
@@ -29,6 +30,27 @@ export async function resolveFlag(db: Db, id: string) {
 
 export async function listStaff(db: Db) {
   return db.select().from(staff)
+}
+
+export interface AdminAuditEntry {
+  actorEmail?: string | null
+  actorRole?: string | null
+  action: string
+  entityType: string
+  entityId?: string | null
+  metadata?: Record<string, unknown>
+}
+
+// Writes the same audit_log shape as src/db/audit.ts; kept local so admin ops do not
+// depend on that helper shipping. shortcut: duplicate insert, merge into logAudit when available.
+export async function logAdminAction(db: Db, entry: AdminAuditEntry) {
+  await logAudit(db, entry)
+}
+
+// shortcut: mirrors the planned prescriptions.assignPrescription helper, which is not
+// available yet; switch to that import once it ships.
+export async function assignPrescriptionToPharmacy(db: Db, id: string, pharmacyId: string) {
+  await db.update(prescriptions).set({ assignedPharmacyId: pharmacyId }).where(eq(prescriptions.id, id))
 }
 
 function normalizeEmail(email: string): string {
@@ -59,5 +81,6 @@ export async function addStaff(db: Db, email: string, role: string, pharmacyId?:
 }
 
 export async function removeStaff(db: Db, email: string) {
-  await db.delete(staff).where(eq(staff.email, email))
+  await db.delete(staff).where(eq(staff.email, normalizeEmail(email)))
 }
+

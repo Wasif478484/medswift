@@ -1,20 +1,53 @@
-import { and, eq, ilike, or } from 'drizzle-orm'
-import { etaFor, sortOffers } from '../data'
-import type { AreaId, Category, Medicine, Offer, Pharmacy, SortMode } from '../data'
+import { and, asc, eq, gt, ilike, or } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
+import { AREAS, CATEGORIES, etaFor, sortOffers } from '../data'
+import type { AreaId, Category, Form, Medicine, Offer, Pharmacy, SortMode } from '../data'
 import { medicines, pharmacies, stockEntries } from './schema'
 import type { Db } from './types'
+
+export const OFFER_SORTS = ['best', 'cheapest', 'fastest', 'nearest'] as const
+export const OFFER_LIMIT_MAX = 100
+export const OFFER_OFFSET_MAX = 10_000
 
 export interface GetOffersParams {
   query?: string
   area: AreaId
   category?: Category | null
   sort?: SortMode
+  limit?: number
+  offset?: number
 }
+
+export interface MedicineSuggestion {
+  id: string
+  name: string
+  brand: string
+  strength: string
+  form: Form
+}
+
+// User input is literal; % and _ are LIKE operators and \ is their escape in Postgres.
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&')
+
+const boundedInt = (value: number | undefined, fallback: number, min: number, max: number) =>
+  value === undefined || !Number.isFinite(value)
+    ? fallback
+    : Math.min(Math.max(Math.trunc(value), min), max)
 
 export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[]> {
   const q = (params.query ?? '').trim().toLowerCase()
-  const pattern = `%${q}%`
-  const conditions = []
+  const pattern = `%${escapeLike(q)}%`
+  const area = AREAS.find((item) => item.id === params.area)?.id ?? 'gulshan'
+  const category = CATEGORIES.find((item) => item.name === params.category)?.name
+  const sort = OFFER_SORTS.find((item) => item === params.sort) ?? 'best'
+  const limit = boundedInt(params.limit, 50, 1, OFFER_LIMIT_MAX)
+  const offset = boundedInt(params.offset, 0, 0, OFFER_OFFSET_MAX)
+
+  const conditions: SQL[] = [
+    eq(pharmacies.open, true),
+    eq(pharmacies.verified, true),
+    gt(stockEntries.qty, 0),
+  ]
 
   if (q) {
     conditions.push(
@@ -23,17 +56,17 @@ export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[
         ilike(medicines.brand, pattern),
         ilike(medicines.salt, pattern),
         ilike(medicines.category, pattern),
-      ),
+      )!,
     )
   }
-  if (params.category) conditions.push(eq(medicines.category, params.category))
+  if (category) conditions.push(eq(medicines.category, category))
 
   const rows = await db
     .select()
     .from(stockEntries)
     .innerJoin(medicines, eq(stockEntries.medicineId, medicines.id))
     .innerJoin(pharmacies, eq(stockEntries.pharmacyId, pharmacies.id))
-    .where(conditions.length ? and(...conditions) : undefined)
+    .where(and(...conditions))
 
   const offers = rows.map((row) => {
     const medicine: Medicine = {
@@ -62,7 +95,7 @@ export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[
       distances: row.pharmacies.distances,
       stock: {},
     }
-    const distanceKm = pharmacy.distances[params.area]
+    const distanceKm = pharmacy.distances[area]
     return {
       medicine,
       pharmacy,
@@ -74,5 +107,35 @@ export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[
     }
   })
 
-  return sortOffers(offers, params.sort ?? 'best')
+  // Pre-sort by identity so equal primary keys keep a stable order across calls.
+  const tied = offers.sort(
+    (a, b) =>
+      a.medicine.id.localeCompare(b.medicine.id) ||
+      a.pharmacy.id.localeCompare(b.pharmacy.id) ||
+      a.price - b.price,
+  )
+  return sortOffers(tied, sort).slice(offset, offset + limit)
+}
+
+export async function suggestMedicines(
+  db: Db,
+  query: string,
+): Promise<MedicineSuggestion[]> {
+  const q = query.trim().toLowerCase()
+  if (q.length < 2) return []
+
+  const rows = await db
+    .select({
+      id: medicines.id,
+      name: medicines.name,
+      brand: medicines.brand,
+      strength: medicines.strength,
+      form: medicines.form,
+    })
+    .from(medicines)
+    .where(ilike(medicines.name, `%${escapeLike(q)}%`))
+    .orderBy(asc(medicines.name))
+    .limit(8)
+
+  return rows.map((row) => ({ ...row, form: row.form as Form }))
 }

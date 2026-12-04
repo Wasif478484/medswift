@@ -1,20 +1,58 @@
 import { getDb } from '../../../../src/db/client'
-import { advanceOrder, getOrder } from '../../../../src/db/orders'
+import { getOrder, pharmacyAction } from '../../../../src/db/orders'
 import { requireApiRole } from '../../../../src/auth-guards'
+import { canPharmacyActOnOrder, canReadOrder, getOrderRecord } from '../../../../src/db/order-access'
+import { auth } from '../../../../src/auth'
+import { claimsFromRequest } from '../../../../src/auth-mobile'
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+async function callerIdentity(request: Request) {
+  let session: { user?: { email?: string | null; role?: string | null; pharmacyId?: string | null; riderId?: string | null } } | null = null
+  try { session = await auth() } catch { session = null }
+  const claims = await claimsFromRequest(request).catch(() => null)
+  const email = session?.user?.email ?? claims?.email ?? null
+  const role = (session?.user?.role ?? claims?.role ?? null) as string | null
+  const pharmacyId = session?.user?.pharmacyId ?? claims?.pharmacyId ?? null
+  const riderId = session?.user?.riderId ?? claims?.riderId ?? null
+  return { email, role: role as 'customer' | 'pharmacy' | 'rider' | 'admin' | null, pharmacyId, riderId }
+}
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const order = await getOrder(await getDb(), id)
+  const db = await getDb()
+  const order = await getOrder(db, id)
   if (!order) return Response.json({ error: 'Not found' }, { status: 404 })
+  const record = await getOrderRecord(db, id)
+  const token = new URL(request.url).searchParams.get('token')
+  const identity = await callerIdentity(request)
+  if (!record || !canReadOrder(record, identity, token)) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  }
   return Response.json(order)
 }
 
+const PHARMACY_ACTIONS = ['accept', 'ready', 'complete'] as const
+
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  // Order progression is staff-only.
   const identity = await requireApiRole(request, 'pharmacy', 'rider', 'admin')
   if (!identity) return Response.json({ error: 'Unauthorized' }, { status: 401 })
   const { id } = await params
-  const order = await advanceOrder(await getDb(), id)
-  if (!order) return Response.json({ error: 'Not found' }, { status: 404 })
+  let body: unknown
+  try { body = await request.json() } catch { return Response.json({ error: 'Malformed JSON' }, { status: 400 }) }
+  const action = (body as { action?: unknown })?.action
+  if (identity.role === 'rider') {
+    // Rider status changes go through /api/rider with assignment checks.
+    return Response.json({ error: 'Use /api/rider' }, { status: 403 })
+  }
+  if (typeof action !== 'string' || !(PHARMACY_ACTIONS as readonly string[]).includes(action)) {
+    return Response.json({ error: 'Invalid action' }, { status: 400 })
+  }
+  const db = await getDb()
+  const record = await getOrderRecord(db, id)
+  if (!record) return Response.json({ error: 'Not found' }, { status: 404 })
+  if (!canPharmacyActOnOrder(record, identity)) {
+    return Response.json({ error: 'Forbidden' }, { status: 403 })
+  }
+  const order = await pharmacyAction(db, id, action as (typeof PHARMACY_ACTIONS)[number])
+  if (!order) return Response.json({ error: 'Illegal transition' }, { status: 400 })
   return Response.json(order)
 }

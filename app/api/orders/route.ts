@@ -31,7 +31,13 @@ function evictIfNeeded() {
 }
 
 export async function POST(request: Request) {
-  const body = await request.json()
+  let body: unknown
+  try {
+    body = await request.json()
+  } catch {
+    return Response.json({ error: 'Malformed JSON' }, { status: 400 })
+  }
+
   const key = request.headers.get('idempotency-key')
 
   // Guest checkout stays public, but order attribution comes from the authenticated caller, never the body.
@@ -44,36 +50,42 @@ export async function POST(request: Request) {
   }
   if (!caller) caller = (await claimsFromRequest(request))?.email ?? null
 
+  const validated = validateOrderBody(body)
+  if (!validated.ok) return Response.json({ error: validated.error }, { status: 400 })
+  // No payment provider is configured; never pretend a card/wallet payment succeeded.
+  if (validated.payment !== 'cod') {
+    return Response.json({ error: 'Only cash on delivery is available' }, { status: 400 })
+  }
+
   const buildInput = () => ({
-    pharmacyId: body.pharmacyId,
-    area: body.area,
-    payment: body.payment ?? 'cod',
+    pharmacyId: validated.pharmacyId,
+    area: validated.area,
+    payment: 'cod' as const,
     customerEmail: caller,
-    lines: body.lines,
+    lines: validated.lines,
   })
 
-  if (key) {
-    const existing = idempotencyStore.get(key)
+  // Scope idempotency to caller + body so one user's key cannot replay another's order.
+  const scope = `${caller ?? 'guest'}:${stableStringify(validated)}`
+  const storeKey = key ? `${key}:${scope}` : null
+
+  if (storeKey) {
+    const existing = idempotencyStore.get(storeKey)
     if (existing && existing.expires > Date.now()) {
-      if (existing.promise) {
-        const order = await existing.promise
-        return Response.json(order)
-      }
-      if (existing.result !== undefined) {
-        return Response.json(existing.result)
-      }
+      if (existing.promise) return Response.json(await existing.promise)
+      if (existing.result !== undefined) return Response.json(existing.result)
     } else if (existing) {
-      idempotencyStore.delete(key)
+      idempotencyStore.delete(storeKey)
     }
 
     evictIfNeeded()
     // Register the in-flight promise before awaiting the DB so concurrent replays share it.
     const promise = (async () => createOrder(await getDb(), buildInput()))()
-    idempotencyStore.set(key, { expires: Date.now() + IDEMPOTENCY_TTL_MS, promise })
+    idempotencyStore.set(storeKey, { expires: Date.now() + IDEMPOTENCY_TTL_MS, promise })
 
     try {
       const order = await promise
-      const entry = idempotencyStore.get(key)
+      const entry = idempotencyStore.get(storeKey)
       if (entry) {
         entry.result = order
         entry.promise = undefined
@@ -81,11 +93,44 @@ export async function POST(request: Request) {
       }
       return Response.json(order)
     } catch (err) {
-      idempotencyStore.delete(key)
-      throw err
+      idempotencyStore.delete(storeKey)
+      return Response.json({ error: (err as Error).message }, { status: 400 })
     }
   }
 
-  const order = await createOrder(await getDb(), buildInput())
-  return Response.json(order)
+  try {
+    const order = await createOrder(await getDb(), buildInput())
+    return Response.json(order)
+  } catch (err) {
+    return Response.json({ error: (err as Error).message }, { status: 400 })
+  }
+}
+
+const AREA_IDS = ['gulshan', 'dha', 'clifton'] as const
+const PAYMENT_METHODS = ['cod', 'card', 'wallet'] as const
+
+function validateOrderBody(body: unknown) {
+  const b = (body ?? {}) as Record<string, unknown>
+  const pharmacyId = typeof b.pharmacyId === 'string' && b.pharmacyId.trim() ? b.pharmacyId.trim() : ''
+  const area = typeof b.area === 'string' && (AREA_IDS as readonly string[]).includes(b.area) ? (b.area as (typeof AREA_IDS)[number]) : 'gulshan'
+  const payment = typeof b.payment === 'string' && (PAYMENT_METHODS as readonly string[]).includes(b.payment) ? b.payment : 'cod'
+  if (!pharmacyId) return { ok: false as const, error: 'pharmacyId required' }
+  if (!Array.isArray(b.lines) || b.lines.length === 0) return { ok: false as const, error: 'lines required' }
+  const lines: { medicineId: string; qty: number; price?: number }[] = []
+  for (const raw of b.lines) {
+    const line = (raw ?? {}) as Record<string, unknown>
+    const medicineId = typeof line.medicineId === 'string' && line.medicineId.trim() ? line.medicineId.trim() : ''
+    if (!medicineId) return { ok: false as const, error: 'invalid medicineId' }
+    if (!Number.isInteger(line.qty) || (line.qty as number) <= 0) return { ok: false as const, error: 'invalid qty' }
+    lines.push({ medicineId, qty: line.qty as number })
+  }
+  return { ok: true as const, pharmacyId, area, payment: payment as string, lines }
+}
+
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`).join(',')}}`
+  }
+  return JSON.stringify(value)
 }

@@ -18,7 +18,7 @@ export async function signMobileToken(claims: MobileClaims) {
   return new SignJWT({ ...claims } as JWTPayload)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime('7d')
+    .setExpirationTime('12h')
     .sign(secret())
 }
 

@@ -5,14 +5,16 @@ import { auth } from '../../../src/auth'
 import { claimsFromRequest } from '../../../src/auth-mobile'
 import { getDb } from '../../../src/db/client'
 import { createPrescription, listCustomerPrescriptions } from '../../../src/db/prescriptions'
+import { logAudit } from '../../../src/db/audit'
+import { safeStorageName, sniffFileType } from '../../../src/db/security'
 
 const MAX_BYTES = 10 * 1024 * 1024
-const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+const PRIVATE_DIR = join(process.cwd(), 'var', 'prescriptions')
 
 async function customerEmail(request: Request) {
-  const session = await auth()
+  const session = await auth().catch(() => null)
   if (session?.user?.email) return session.user.email
-  const claims = await claimsFromRequest(request)
+  const claims = await claimsFromRequest(request).catch(() => null)
   return claims?.email ?? null
 }
 
@@ -23,29 +25,53 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const form = await request.formData()
-  const file = form.get('file')
-  if (!(file instanceof File)) return Response.json({ error: 'Missing file' }, { status: 400 })
-  if (!ALLOWED.has(file.type)) return Response.json({ error: 'Unsupported file type' }, { status: 400 })
-  if (file.size > MAX_BYTES) return Response.json({ error: 'File too large' }, { status: 400 })
+  const caller = await customerEmail(request)
 
+  const declaredLength = Number(request.headers.get('content-length') ?? '0')
+  if (declaredLength > MAX_BYTES + 1024 * 1024) {
+    return Response.json({ error: 'File too large' }, { status: 400 })
+  }
+
+  const form = await request.formData().catch(() => null)
+  const file = form?.get('file')
+  if (!form || !(file instanceof File)) return Response.json({ error: 'Missing file' }, { status: 400 })
+  if (file.size > MAX_BYTES) return Response.json({ error: 'File too large' }, { status: 400 })
+  if (file.size === 0) return Response.json({ error: 'Empty file' }, { status: 400 })
+
+  // Validate real bytes, not client-supplied MIME/extension; prevent stored XSS.
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const detected = sniffFileType(bytes)
+  if (!detected) return Response.json({ error: 'Unsupported or mismatched file type' }, { status: 400 })
+
+  const db = await getDb()
   const id = randomUUID()
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-  const fileName = `${id}-${safeName}`
+  const storageName = safeStorageName(id, detected)
 
   let url = ''
   if (process.env.BLOB_READ_WRITE_TOKEN) {
-    // @ts-ignore - optional dependency
+    // @ts-ignore - optional dependency at runtime
     const { put } = await import('@vercel/blob')
-    const blob = await put(fileName, file, { access: 'private' })
+    const blob = await put(storageName, Buffer.from(bytes), { access: 'private', contentType: detected })
     url = blob.url
+  } else if (process.env.NODE_ENV === 'production') {
+    // Never fall back to a public directory in production; nothing is persisted.
+    return Response.json({ error: 'Private prescription storage is not configured' }, { status: 503 })
   } else {
-    const dir = join(process.cwd(), 'public', 'uploads')
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, fileName), Buffer.from(await file.arrayBuffer()))
-    url = `/uploads/${fileName}`
+    // Local development only: private, non-public directory; served via /api/prescriptions/[id]/file.
+    await mkdir(PRIVATE_DIR, { recursive: true })
+    await writeFile(join(PRIVATE_DIR, storageName), bytes)
+    url = `local:${storageName}`
   }
 
-  const record = await createPrescription(await getDb(), id, file.name, url, await customerEmail(request))
+  // Store only a safe display name; never trust the client filename for serving.
+  const displayName = `${id}.${storageName.split('.').pop()}`
+  const record = await createPrescription(db, id, displayName, url, caller)
+  await logAudit(db, {
+    actorEmail: caller,
+    action: 'prescriptionUploaded',
+    entityType: 'prescription',
+    entityId: id,
+    metadata: { type: detected },
+  })
   return Response.json(record)
 }

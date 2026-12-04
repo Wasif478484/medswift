@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { auth } from '../../src/auth'
 import { getDb } from '../../src/db/client'
 import { listOrdersForPharmacy } from '../../src/db/orders'
-import { listPrescriptions } from '../../src/db/prescriptions'
+import { listPrescriptionsForPharmacy } from '../../src/db/prescriptions'
 import { medicines, pharmacies, stockEntries } from '../../src/db/schema'
 import { ORDER_STATES, formatPKR } from '../../src/data'
 import {
@@ -24,7 +24,7 @@ export default async function PharmacyPage() {
 
   const [orders, prescriptions, stock, store] = await Promise.all([
     listOrdersForPharmacy(db, pharmacyId),
-    listPrescriptions(db),
+    listPrescriptionsForPharmacy(db, pharmacyId),
     db
       .select({
         medicineId: stockEntries.medicineId,
@@ -132,6 +132,9 @@ export default async function PharmacyPage() {
                     </span>
                     {p.notes ? <span>Notes: {p.notes}</span> : null}
                     {p.alternatives ? <span>Alternatives: {p.alternatives}</span> : null}
+                    {p.rejectionReason ? <span>Rejection: {p.rejectionReason}</span> : null}
+                    <a href={`/api/prescriptions/${p.id}/file`} className="text-link" target="_blank" rel="noreferrer">View document</a>
+                    {p.reviewedBy ? <span>Reviewed by {p.reviewedBy}{p.reviewedAt ? ` · ${new Date(p.reviewedAt).toLocaleString()}` : ''}</span> : null}
                   </div>
                   <div className="portal-order-actions">
                     {p.status === 'pending' && <>
@@ -166,4 +169,5 @@ export default async function PharmacyPage() {
     </main>
   )
 }
+
 

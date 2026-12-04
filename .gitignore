@@ -26,3 +26,7 @@ dist-ssr
 *.sw?
 
 .vercel
+
+public/uploads/
+var/
+

@@ -33,6 +33,10 @@ export async function POST(request: Request) {
   if (!await requireApiRole(request, 'admin')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const body = await request.json()
   const db = await getDb()
+  if (body.type === 'assignPrescription') {
+    const { assignPrescription } = await import('../../../src/db/prescriptions')
+    await assignPrescription(db, String(body.id), String(body.pharmacyId))
+  }
   if (body.type === 'approve') await approveVerification(db, String(body.id))
   if (body.type === 'changes') await requestChanges(db, String(body.id))
   if (body.type === 'resolve') await resolveFlag(db, String(body.id))

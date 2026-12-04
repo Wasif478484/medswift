@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server'
 import { and, eq } from 'drizzle-orm'
 import { getDb } from '../../../src/db/client'
 import { getOrder, listOrdersForPharmacy, pharmacyAction } from '../../../src/db/orders'
-import { listPrescriptions } from '../../../src/db/prescriptions'
-import { setPrescriptionStatus } from '../../../src/db/prescriptions'
+import { getPrescription, listPrescriptionsForPharmacy, setPrescriptionReview, setPrescriptionStatus } from '../../../src/db/prescriptions'
+
 import { requireApiRole } from '../../../src/auth-guards'
 import { pharmacies, stockEntries } from '../../../src/db/schema'
 
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const db = await getDb()
   const [orders, prescriptions, stock, store] = await Promise.all([
     listOrdersForPharmacy(db, identity.pharmacyId),
-    listPrescriptions(db),
+    listPrescriptionsForPharmacy(db, identity.pharmacyId),
     db.select().from(stockEntries).where(eq(stockEntries.pharmacyId, identity.pharmacyId)),
     db.select().from(pharmacies).where(eq(pharmacies.id, identity.pharmacyId)),
   ])
@@ -45,7 +45,24 @@ export async function POST(request: Request) {
     if (!(PRESCRIPTION_STATUSES as readonly string[]).includes(status)) {
       return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
     }
-    await setPrescriptionStatus(db, String(body.id), status)
+    const rxId = String(body.id)
+    const prescription = await getPrescription(db, rxId)
+    if (!prescription) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (prescription.assignedPharmacyId !== identity.pharmacyId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    if ((status === 'approved' || status === 'rejected') && prescription.status !== 'pending') {
+      return NextResponse.json({ error: 'Not pending' }, { status: 400 })
+    }
+    if (status === 'approved' || status === 'rejected') {
+      await setPrescriptionReview(db, rxId, {
+        status,
+        reviewedBy: identity.email,
+        rejectionReason: status === 'rejected' ? 'Rejected via pharmacy portal' : null,
+      })
+    } else {
+      await setPrescriptionStatus(db, rxId, status)
+    }
     return NextResponse.json({ ok: true })
   }
   if (body.type === 'stock') {
@@ -66,3 +83,4 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ error: 'Invalid type' }, { status: 400 })
 }
+

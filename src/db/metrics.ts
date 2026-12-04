@@ -1,4 +1,4 @@
-import { count, eq, sql } from 'drizzle-orm'
+import { count, eq, isNull, sql } from 'drizzle-orm'
 import { flags, orders, pharmacies, prescriptions, staff, verifications } from './schema'
 import type { Db } from './types'
 
@@ -25,6 +25,14 @@ export async function getAdminMetrics(db: Db) {
     .from(verifications)
     .where(eq(verifications.status, 'pending'))
   const [openFlags] = await db.select({ value: count() }).from(flags).where(eq(flags.resolved, false))
+  const [deliveredOrders] = await db
+    .select({ value: count() })
+    .from(orders)
+    .where(eq(orders.status, 5))
+  const [unassignedRx] = await db
+    .select({ value: count() })
+    .from(prescriptions)
+    .where(isNull(prescriptions.assignedPharmacyId))
   return {
     activeOrders: activeOrders.value,
     reRouted: reRouted.value,
@@ -33,5 +41,7 @@ export async function getAdminMetrics(db: Db) {
     staff: staffCount.value,
     pendingVerifications: pendingVerifications.value,
     openFlags: openFlags.value,
+    deliveredOrders: deliveredOrders.value,
+    unassignedRx: unassignedRx.value,
   }
 }

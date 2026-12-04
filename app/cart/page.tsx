@@ -1,11 +1,11 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { CartLine } from '../../src/types'
+
 import { formatPKR } from '../../src/data'
 import { useCart } from '../providers'
 import { SiteHeader } from '../../src/components'
-import type { AreaId } from '../../src/data'
+
 
 export default function CartPage() {
   const router = useRouter()
@@ -14,8 +14,8 @@ export default function CartPage() {
   return (
     <div className="app">
       <SiteHeader
-        area={'gulshan' as AreaId}
-        onArea={() => {}}
+        area={cart.area}
+        onArea={cart.setArea}
         cartCount={cart.count}
         onHome={() => router.push('/')}
         onSearch={() => router.push('/browse')}
@@ -43,11 +43,11 @@ export default function CartPage() {
                         <span>{formatPKR(item.price)} each</span>
                       </div>
                       <div className="portal-order-actions">
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => cart.updateQty(item.medicineId, item.qty - 1)}>−</button>
+                        <button type="button" className="btn btn-ghost btn-sm" aria-label={`Decrease ${item.name}`} onClick={() => cart.updateQty(item.medicineId, item.qty - 1)}>-</button>
                         <strong className="order-number">{item.qty}</strong>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => cart.updateQty(item.medicineId, item.qty + 1)}>+</button>
+                        <button type="button" className="btn btn-ghost btn-sm" aria-label={`Increase ${item.name}`} disabled={item.qty >= item.maxQty} onClick={() => cart.updateQty(item.medicineId, item.qty + 1)}>+</button>
                         <strong className="order-number">{formatPKR(item.price * item.qty)}</strong>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => cart.remove(item.medicineId)}>Remove</button>
+                        <button type="button" className="btn btn-ghost btn-sm" aria-label={`Remove ${item.name}`} onClick={() => cart.remove(item.medicineId)}>Remove</button>
                       </div>
                     </div>
                   ))}
@@ -60,6 +60,7 @@ export default function CartPage() {
                 <button type="button" className="btn btn-primary" style={{ marginTop: 20 }} onClick={() => router.push('/checkout')}>
                   Checkout
                 </button>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => cart.clear()}>Clear basket</button>
               </>
             )}
           </div>
@@ -68,3 +69,5 @@ export default function CartPage() {
     </div>
   )
 }
+
+

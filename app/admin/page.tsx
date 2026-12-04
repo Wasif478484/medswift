@@ -7,9 +7,11 @@ import {
   listStaff,
 } from '../../src/db/admin'
 import { getAdminMetrics } from '../../src/db/metrics'
+import { listPrescriptions } from '../../src/db/prescriptions'
 import {
   addStaffAction,
   approve,
+  assignPrescriptionAction,
   removeStaffAction,
   requestChangesAction,
   resolveFlagAction,
@@ -22,6 +24,7 @@ export default async function AdminPage() {
   const session = await auth()
   if (!session?.user || session.user.role !== 'admin') redirect('/sign-in')
   const db = await getDb()
+  const unassignedRx = await listPrescriptions(db).then((rows) => rows.filter((r) => r.assignedPharmacyId === null))
   const [verifications, flags, staff, metrics] = await Promise.all([
     listAllVerifications(db),
     listFlags(db, false),
@@ -36,6 +39,9 @@ export default async function AdminPage() {
     ['Open pharmacies', metrics.activePharmacies],
     ['Staff', metrics.staff],
     ['Open flags', metrics.openFlags],
+    ['Pending verifications', metrics.pendingVerifications],
+    ['Delivered orders', metrics.deliveredOrders],
+    ['Unassigned Rx', metrics.unassignedRx],
   ] as const
 
   return (
@@ -140,8 +146,30 @@ export default async function AdminPage() {
               ))}
             </ul>
           )}
+        
+        <section className="panel">
+          <div className="panel-head"><div><h2>Assign prescriptions</h2><p className="panel-sub">{unassignedRx.length} unassigned</p></div></div>
+          {unassignedRx.length === 0 ? <p className="panel-sub">No unassigned prescriptions.</p> : (
+            <ul className="orders-list">
+              {unassignedRx.map((rx) => (
+                <li key={rx.id} className="portal-order">
+                  <div><strong className="order-number">{rx.id.slice(0, 8)}</strong><span>{rx.status}</span></div>
+                  <form action={async (formData) => { 'use server'; await assignPrescriptionAction(rx.id, String(formData.get('pharmacyId'))) }} className="portal-order-actions">
+                    <input name="pharmacyId" placeholder="Pharmacy ID" aria-label={`Assign ${rx.id}`} className="field-input" style={{ width: 140 }} />
+                    <button type="submit" className="btn btn-primary btn-sm">Assign</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
+
+</section>
       </div>
     </main>
   )
 }
+
+
+
+
