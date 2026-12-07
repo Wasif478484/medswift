@@ -4,11 +4,11 @@ import { useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { DEMO_EMAILS } from '../../src/demo'
 
-const demoRoles: { role: string; email: string; hint: string }[] = [
-  { role: 'Customer', email: DEMO_EMAILS.customer, hint: 'Browse, order and track' },
-  { role: 'Pharmacy', email: DEMO_EMAILS.pharmacy, hint: 'Inventory and orders' },
-  { role: 'Rider', email: DEMO_EMAILS.rider, hint: 'Delivery jobs' },
-  { role: 'Admin', email: DEMO_EMAILS.admin, hint: 'Network operations' },
+const demoRoles: { role: string; email: string; hint: string; home: string }[] = [
+  { role: 'Customer', email: DEMO_EMAILS.customer, hint: 'Browse, order and track', home: '/account' },
+  { role: 'Pharmacy', email: DEMO_EMAILS.pharmacy, hint: 'Inventory and orders', home: '/pharmacy' },
+  { role: 'Rider', email: DEMO_EMAILS.rider, hint: 'Delivery jobs', home: '/rider' },
+  { role: 'Admin', email: DEMO_EMAILS.admin, hint: 'Network operations', home: '/admin' },
 ]
 
 export default function SignInView({ demo }: { demo: boolean }) {
@@ -32,13 +32,13 @@ export default function SignInView({ demo }: { demo: boolean }) {
     }
   }
 
-  const demoSignIn = async (demoEmail: string) => {
+  const demoSignIn = async (demoEmail: string, home: string) => {
     setError(null)
     setLoading(true)
     try {
       const result = await signIn('demo', { email: demoEmail, redirect: false })
       if (result?.error) setError(result.error)
-      else window.location.assign('/account')
+      else window.location.assign(home)
     } catch {
       setError('Could not start the demo session')
     } finally {
@@ -73,7 +73,7 @@ export default function SignInView({ demo }: { demo: boolean }) {
                   type="button"
                   className="btn btn-primary"
                   disabled={loading}
-                  onClick={() => demoSignIn(role.email)}
+                  onClick={() => demoSignIn(role.email, role.home)}
                 >
                   {role.role} — {role.hint}
                 </button>
