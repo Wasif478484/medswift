@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Fraunces, IBM_Plex_Mono, Schibsted_Grotesk } from 'next/font/google'
 import Script from 'next/script'
 import { CartProvider } from './providers'
+import { isDemoMode } from '../src/demo'
 import '../src/index.css'
 import '../src/App.css'
 
@@ -46,6 +47,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{ __html: themeScript }}
         />
+        {isDemoMode() && (
+          <div className="demo-banner" role="status">
+            Demo mode — no real email, payments or prescriptions. Public demo data only.
+          </div>
+        )}
         <CartProvider>{children}</CartProvider>
       </body>
     </html>

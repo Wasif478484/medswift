@@ -217,6 +217,16 @@ export const orderLines = pgTable(
   ],
 )
 
+// Demo-mode private document store: Vercel has no writable disk and no Blob token.
+export const prescriptionDocuments = pgTable('prescription_documents', {
+  id: text('id')
+    .primaryKey()
+    .references(() => prescriptions.id, { onDelete: 'cascade' }),
+  content: text('content').notNull(),
+  contentType: text('content_type').notNull(),
+  createdAt: timestamp('created_at', { mode: 'date' }).notNull().defaultNow(),
+})
+
 export const auditLog = pgTable(
   'audit_log',
   {
@@ -247,5 +257,6 @@ export const schema = {
   verifications,
   flags,
   prescriptions,
+  prescriptionDocuments,
   auditLog,
 }

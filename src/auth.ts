@@ -7,6 +7,7 @@ import { getDb } from './db/client'
 import { getStaffRole } from './db/staff'
 import { ensureCustomer } from './db/customers'
 import { isRole } from './auth-guards'
+import { DEMO_EMAILS, isDemoMode } from './demo'
 
 declare module 'next-auth' {
   interface Session {
@@ -38,6 +39,21 @@ const unavailableProvider = Credentials({
   authorize: async () => null,
 })
 
+
+
+// Public demo: one-click role selection. Only these known addresses are accepted;
+// staff roles still come from the allowlist table, not from the button.
+const demoProvider = Credentials({
+  id: 'demo',
+  name: 'Demo sign-in',
+  credentials: { email: { label: 'Email', type: 'email' } },
+  authorize: async (credentials) => {
+    const email = String(credentials.email ?? '').trim().toLowerCase()
+    if (!(Object.values(DEMO_EMAILS) as readonly string[]).includes(email)) return null
+    return { id: email, email, name: email.split('@')[0] }
+  },
+})
+
 export const { handlers, auth, signIn, signOut } = NextAuth(async () => {
   const db = await getDb()
   return {
@@ -45,11 +61,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async () => {
     trustHost: process.env.AUTH_TRUST_HOST === 'true' || !!process.env.VERCEL || process.env.NODE_ENV !== 'production',
     session: { strategy: 'jwt', maxAge: 12 * 60 * 60 },
     providers: [
-      process.env.RESEND_API_KEY
-        ? prodProvider
-        : process.env.NODE_ENV === 'production'
-          ? unavailableProvider
-          : devProvider,
+      isDemoMode()
+        ? demoProvider
+        : process.env.RESEND_API_KEY
+          ? prodProvider
+          : process.env.NODE_ENV === 'production'
+            ? unavailableProvider
+            : devProvider,
     ],
     callbacks: {
       async signIn({ user }) {

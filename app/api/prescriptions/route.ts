@@ -4,7 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { auth } from '../../../src/auth'
 import { claimsFromRequest } from '../../../src/auth-mobile'
 import { getDb } from '../../../src/db/client'
-import { createPrescription, listCustomerPrescriptions } from '../../../src/db/prescriptions'
+import {
+  createPrescription,
+  listCustomerPrescriptions,
+  savePrescriptionDocument,
+} from '../../../src/db/prescriptions'
 import { logAudit } from '../../../src/db/audit'
 import { safeStorageName, sniffFileType } from '../../../src/db/security'
 
@@ -47,12 +51,16 @@ export async function POST(request: Request) {
   const id = randomUUID()
   const storageName = safeStorageName(id, detected)
 
+  const demoMode = process.env.DEMO_MODE === '1'
   let url = ''
   if (process.env.BLOB_READ_WRITE_TOKEN) {
     // @ts-ignore - optional dependency at runtime
     const { put } = await import('@vercel/blob')
     const blob = await put(storageName, Buffer.from(bytes), { access: 'private', contentType: detected })
     url = blob.url
+  } else if (demoMode) {
+    // Public demo: store the private bytes in Postgres, not on disk or in a public URL.
+    url = `db:${id}`
   } else if (process.env.NODE_ENV === 'production') {
     // Never fall back to a public directory in production; nothing is persisted.
     return Response.json({ error: 'Private prescription storage is not configured' }, { status: 503 })
@@ -66,6 +74,9 @@ export async function POST(request: Request) {
   // Store only a safe display name; never trust the client filename for serving.
   const displayName = `${id}.${storageName.split('.').pop()}`
   const record = await createPrescription(db, id, displayName, url, caller)
+  if (demoMode) {
+    await savePrescriptionDocument(db, id, Buffer.from(bytes).toString('base64'), detected)
+  }
   await logAudit(db, {
     actorEmail: caller,
     action: 'prescriptionUploaded',

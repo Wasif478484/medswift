@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { auth } from '../../../../../src/auth'
 import { claimsFromRequest } from '../../../../../src/auth-mobile'
 import { getDb } from '../../../../../src/db/client'
-import { getPrescription } from '../../../../../src/db/prescriptions'
+import { getPrescription, getPrescriptionDocument } from '../../../../../src/db/prescriptions'
 import { requireApiRole } from '../../../../../src/auth-guards'
 import { logAudit } from '../../../../../src/db/audit'
 
@@ -35,9 +35,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   let bytes: Uint8Array
+  let storedContentType: string | null = null
   try {
     const url = prescription.url
-    if (url.startsWith('local:')) {
+    if (url.startsWith('db:')) {
+      const doc = await getPrescriptionDocument(db, id)
+      if (!doc) return new Response('Not found', { status: 404 })
+      bytes = Uint8Array.from(Buffer.from(doc.content, 'base64'))
+      storedContentType = doc.contentType
+    } else if (url.startsWith('local:')) {
       const name = url.slice('local:'.length).replace(/[^a-zA-Z0-9.-]/g, '')
       const buf = await readFile(join(process.cwd(), 'var', 'prescriptions', name))
       bytes = new Uint8Array(buf)
@@ -55,7 +61,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const ext = (prescription.fileName.split('.').pop() ?? '').toLowerCase()
-  const contentType = CONTENT_TYPES[ext] ?? 'application/octet-stream'
+  const contentType = storedContentType ?? CONTENT_TYPES[ext] ?? 'application/octet-stream'
   await logAudit(db, {
     actorEmail: callerEmail,
     actorRole: role ?? null,

@@ -46,12 +46,9 @@ export async function POST(request: Request) {
 
   const resendKey = process.env.RESEND_API_KEY
   const from = process.env.EMAIL_FROM
-  if (!resendKey || !from) {
-    // Never mint a code that cannot be delivered, and never return it to the caller.
-    if (process.env.NODE_ENV === 'production') {
-      return NextResponse.json({ error: 'Email delivery is not configured' }, { status: 503 })
-    }
-    console.log(`[MedSwift] email delivery is not configured; no code issued for ${staff.email}`)
+  const demo = process.env.DEMO_MODE === '1'
+  // In production, never mint a code that cannot be delivered.
+  if (!demo && (!resendKey || !from)) {
     return NextResponse.json({ error: 'Email delivery is not configured' }, { status: 503 })
   }
 
@@ -68,10 +65,12 @@ export async function POST(request: Request) {
     action: 'mobileCodeRequested',
     entityType: 'staff',
     entityId: staff.email,
-  }) // never log or return the code
+  }) // production never logs or returns the code
 
-  await new Resend(resendKey).emails.send({
-    from,
+  if (demo) return NextResponse.json({ ok: true, sent: false, code })
+
+  await new Resend(resendKey!).emails.send({
+    from: from!,
     to: staff.email,
     subject: 'Your MedSwift sign-in code',
     text: `Your MedSwift sign-in code is ${code}. It expires in 10 minutes.`,

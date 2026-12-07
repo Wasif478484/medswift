@@ -1,5 +1,5 @@
 import { and, eq, isNull } from 'drizzle-orm'
-import { prescriptions } from './schema'
+import { prescriptionDocuments, prescriptions } from './schema'
 import type { Db } from './types'
 
 export async function listPrescriptions(db: Db, status?: string) {
@@ -43,6 +43,19 @@ export async function setPrescriptionStatus(
   if (alternatives !== undefined) set.alternatives = alternatives
   if (orderId !== undefined) set.orderId = orderId
   await db.update(prescriptions).set(set).where(eq(prescriptions.id, id))
+}
+
+export async function savePrescriptionDocument(
+  db: Db,
+  id: string,
+  contentBase64: string,
+  contentType: string,
+) {
+  await db.insert(prescriptionDocuments).values({ id, content: contentBase64, contentType })
+}
+
+export async function getPrescriptionDocument(db: Db, id: string) {
+  return db.select().from(prescriptionDocuments).where(eq(prescriptionDocuments.id, id)).then((r) => r[0] ?? null)
 }
 
 export async function setPrescriptionOrderId(db: Db, id: string, orderId: number | null) {
