@@ -32,16 +32,22 @@ export interface PlaceOrderOnceArgs {
 
 const IDEMPOTENCY_TTL_MS = 5 * 60 * 1000
 
-export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promise<PlacedOrder> {
+function validateOrderInputShape(input: PlaceOrderInput) {
   if (!input.pharmacyId || !Array.isArray(input.lines) || input.lines.length === 0) {
     throw new Error('Invalid order')
   }
-  // Merge duplicate medicine lines before checking stock so each unit is reserved once.
-  const merged = new Map<string, number>()
   for (const line of input.lines) {
     if (!line.medicineId || !Number.isInteger(line.qty) || line.qty <= 0) {
       throw new Error('Invalid order line')
     }
+  }
+}
+
+export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promise<PlacedOrder> {
+  validateOrderInputShape(input)
+  // Merge duplicate medicine lines before checking stock so each unit is reserved once.
+  const merged = new Map<string, number>()
+  for (const line of input.lines) {
     merged.set(line.medicineId, (merged.get(line.medicineId) ?? 0) + line.qty)
   }
   const lines = [...merged].map(([medicineId, qty]) => ({ medicineId, qty }))
@@ -124,6 +130,8 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
 }
 
 export async function createOrder(db: Db, input: PlaceOrderInput): Promise<PlacedOrder | null> {
+  // Reject invalid input before opening a transaction; createOrderWithTx rechecks inside.
+  validateOrderInputShape(input)
   return db.transaction(async (tx) => createOrderWithTx(tx, input))
 }
 

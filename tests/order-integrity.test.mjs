@@ -90,3 +90,13 @@ test('rider assignment is enforced on accept and delivery', async () => {
   assert.equal(await riderAdvance(db, order.id, 'rider-2'), null)
   assert.equal((await riderAdvance(db, order.id, 'rider-1'))?.status, 5)
 })
+
+test('invalid input is rejected before a transaction is opened', async () => {
+  let opened = false
+  const db = { transaction: async () => { opened = true } }
+  await assert.rejects(
+    () => createOrder(db, { pharmacyId: 'amin', area: 'gulshan', payment: 'cod', lines: [] }),
+    /Invalid order/,
+  )
+  assert.equal(opened, false)
+})
