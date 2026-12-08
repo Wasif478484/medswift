@@ -1,0 +1,19 @@
+# Replace with a team handle when available. Maintainer owns shared contracts.
+* @Wasif478484
+
+# High-risk shared areas
+/src/auth*.ts @Wasif478484
+/src/auth-guards.ts @Wasif478484
+/src/auth-mobile.ts @Wasif478484
+/src/db/schema.ts @Wasif478484
+/src/db/migrate.ts @Wasif478484
+/drizzle/ @Wasif478484
+/src/db/orders.ts @Wasif478484
+/src/db/prescriptions.ts @Wasif478484
+/app/api/orders/ @Wasif478484
+/app/api/prescriptions/ @Wasif478484
+/app/api/auth/ @Wasif478484
+/package.json @Wasif478484
+/package-lock.json @Wasif478484
+/next.config.ts @Wasif478484
+/src/styles/tokens/ @Wasif478484

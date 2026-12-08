@@ -1,0 +1,58 @@
+name: Feature request
+description: Propose a real product or engineering improvement
+title: "[Feature]: "
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Features must not invent medicine stock, verification, prices, ratings, delivery times, payment success, prescription approval, or metrics. Keep prescription + patient + payment data out of examples.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / user need
+      description: What can't a real user do today? Who needs it and why?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Customer web
+        - Pharmacy
+        - Pharmacist
+        - Rider
+        - Admin
+        - Prescriptions
+        - Inventory
+        - Orders
+        - Payments
+        - Notifications
+        - Mobile
+        - Security / privacy
+        - Platform / reliability
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected outcome
+      description: What should work when this is done?
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance checks
+      description: Concrete testable criteria; include authorization, validation, failure, audit, and migration safety where relevant.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope + constraints
+      description: What is in scope, what should not change, external provider requirements, clinical/legal checks, rollout + rollback.

@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a reproducible problem
+title: "[Bug]: "
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste real prescriptions, customer/patient data, prescription URLs, passwords, OTPs, secrets, payment details, or private logs. Use synthetic data.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the actual vs expected behaviour.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Smallest steps to reproduce, using disposable data.
+      placeholder: |
+        1. Sign in as pharmacy...
+        2. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: role
+    attributes:
+      label: Affected role
+      options:
+        - Customer
+        - Pharmacy
+        - Pharmacist
+        - Rider
+        - Admin
+        - Mobile customer
+        - Mobile staff
+        - Not role-specific
+    validations:
+      required: true
+
+  - type: input
+    id: commit
+    attributes:
+      label: Commit / version
+      placeholder: e.g. e2695b4, local main, live URL...
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser/device, runtime, local/staging/production. No secrets.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs + screenshots (sanitized)
+      description: Remove PII/PHI, secrets, tokens, database URLs, private documents, real payment data.

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Wasif478484/medswift/security/advisories/new
+    about: Report privately. Never include real PHI, secrets, payment data, or prescription documents.
