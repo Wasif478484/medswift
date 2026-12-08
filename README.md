@@ -20,23 +20,23 @@ Multi-pharmacy medicine marketplace for Karachi: customer storefront + checkout 
 - **Auth:** Auth.js v5 JWT + verified email magic links + Drizzle adapter; signed mobile Bearer JWT for allowlisted staff
 - **Roles:** `customer`, `pharmacy`, `rider`, `admin`; live staff checks + tenant scope on server; no client-only authorization
 - **Storage:** private **Vercel Blob** prescription files in real mode; demo-mode Postgres documents; no public uploads. Prescription content is served only through an access-checked route.
-- **Email:** Resend magic links + staff OTP + notifications where configured; safe fallbacks are not real delivery
+- **Email:** Resend magic-link sign-in + staff OTP when configured; safe fallbacks are not real delivery; order/prescription notification sending remains future work
 - **UI:** existing clinical light/dark design tokens (`primitives.css` → `semantic.css` → `components.css`); `npm run validate:tokens`; custom SVG icons; `tabular-nums`; no CSS framework or external icon pack
 - **Mobile:** separate Expo Router repo; additive API contracts in `app/api/**`, `apps` work not inside this repo
 
 ## Core journeys
 
 ### Customer
-- Area + live stock + medicine search + filters + sorting + catalogue suggestions + pharmacy comparison
-- One-pharmacy persistent basket; price + stock revalidation; quantity + expiry + Rx checks in progress
+- Area + live stock + medicine search + filters + sorting + pharmacy filtering; offers across pharmacies can be compared by price/stock/distance/ETA; `/api/medicines/suggest` backend; autocomplete UI + detail pages remain future work
+- One-pharmacy persistent basket; observed-stock quantity cap; server-side price + stock revalidation; prescription checks + expiry checks remain future work
 - **COD checkout**; server-side price/stock/total recalculation; stable `Idempotency-Key`; **durable database replay** for repeated key + caller + canonical body; no duplicate order + no double stock decrement; request mismatch → `409`
 - Order tracking with real status + token; no arbitrary customer advancement
 - Private prescription upload (JPG/PNG/WebP/PDF, max 10 MB; byte sniffing); customer can see own status + notes + alternatives
-- **Approved-Rx conversion:** approved + unlinked own prescription → choose real in-stock medicine + quantity + verified pharmacy at one pharmacy; no automatic medicine substitution; order linkage
+- **Approved-Rx conversion:** approved + unlinked own prescription → choose real in-stock medicine + quantity + verified pharmacy at one pharmacy; no automatic medicine substitution; order linkage; verifying that the chosen medicine + quantity match the prescription remains future work
 - Sign in with verified email; customers can browse guest but real prescription features need appropriate auth
 
 ### Pharmacy
-- Verified + open pharmacy inventory; per-pharmacy medicine price + qty; store status; low-stock view
+- Per-pharmacy medicine price + qty; store status; low-stock view; verified + open status used for customer matching
 - Order queue: accept / reject / ready / handover with legal transitions
 - Reject **re-routes the whole order to another verified + open pharmacy with enough stock for the same medicine**, restoring + reserving stock atomically when possible; no silent substitution; no-eligible case left safely unfulfilled
 - Scoped prescription review; private document viewer; notes + alternatives + rejection reason + reviewer + timestamps; assigned-only reads/writes
@@ -46,7 +46,8 @@ Multi-pharmacy medicine marketplace for Karachi: customer storefront + checkout 
 - Shared unassigned ready jobs + jobs assigned to caller; accept + mark delivered; assignment + legal transition checks; no cross-rider access; no arbitrary status advance
 
 ### Admin
-- Platform metrics from DB; real operational counts; verification review + changes + approve; flag resolution; staff add/remove/role; pharmacy + rider + pharmacy scope fields; Rx assignment; audit log; re-route + order + prescription + inventory inspection
+- Platform metrics from DB; real operational counts; verification review + changes + approve; flag resolution; staff add/remove/role; pharmacy + rider + pharmacy scope fields; Rx assignment; re-route + order + prescription + inventory inspection
+- `audit_log` records key authentication, prescription, order, inventory + admin actions; a queryable admin audit viewer is future work; full audit coverage is not claimed
 
 ### Authentication + roles
 Seeded **local demo** staff only:
@@ -112,9 +113,12 @@ Replace placeholders in `.env.local`. Blank `DATABASE_URL` uses PGlite under `.p
 npm run dev
 ```
 
-Open http://localhost:3000. PGlite migrates + seeds itself on first request. For an explicitly migrated local/staging database:
+Open http://localhost:3000. Blank `DATABASE_URL` uses PGlite under `.pgdata`, which migrates + seeds itself on first request. Do **not** run `npm run db:migrate` without `DATABASE_URL`; `drizzle-kit` needs a reachable Postgres URL.
+
+For an explicitly migrated local/staging **Postgres** database:
 
 ```powershell
+$env:DATABASE_URL = 'postgresql://...'   # your disposable staging URL; never print shared secrets
 npm run db:migrate
 npm run db:seed
 ```
