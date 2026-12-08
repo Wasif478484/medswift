@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { auth } from '../../../src/auth'
 import { claimsFromRequest } from '../../../src/auth-mobile'
 import { getDb } from '../../../src/db/client'
-import { createOrder, getOrder } from '../../../src/db/orders'
+import { createOrder, getOrder, placeOrderOnce } from '../../../src/db/orders'
 import { listCustomerOrderIds } from '../../../src/db/customers'
 
 export async function GET(request: Request) {
@@ -14,21 +14,6 @@ export async function GET(request: Request) {
   const ids = await listCustomerOrderIds(db, email)
   const orders = await Promise.all(ids.map((id) => getOrder(db, id)))
   return Response.json(orders.filter(Boolean))
-}
-
-const IDEMPOTENCY_TTL_MS = 5 * 60 * 1000
-const IDEMPOTENCY_MAX = 100
-const idempotencyStore = new Map<
-  string,
-  { expires: number; result?: unknown; promise?: Promise<unknown> }
->()
-
-function evictIfNeeded() {
-  while (idempotencyStore.size >= IDEMPOTENCY_MAX) {
-    const oldest = idempotencyStore.keys().next().value
-    if (oldest === undefined) break
-    idempotencyStore.delete(oldest)
-  }
 }
 
 export async function POST(request: Request) {
@@ -66,12 +51,12 @@ export async function POST(request: Request) {
     lines: validated.lines,
   })
 
-  // Scope idempotency to caller + body so one user's key cannot replay another's order.
+  // Scope keys per caller; requestHash separately pins replays to the original body.
   // Anonymous guests get a scoped cookie so one guest cannot replay another's order.
   const guestMatch = /(?:^|;\s*)medswift_guest=([a-f0-9]{32})/.exec(request.headers.get('cookie') ?? '')
   const guestId = caller ? null : guestMatch?.[1] ?? randomUUID().replace(/-/g, '')
-  const scope = `${caller ?? `guest:${guestId}`}:${stableStringify(validated)}`
-  const storeKey = key ? `${key}:${scope}` : null
+  const callerScope = caller ?? `guest:${guestId}`
+  const requestHash = createHash('sha256').update(stableStringify(validated)).digest('hex')
   const respond = (body: unknown, status = 200) => {
     const res = Response.json(body, { status })
     if (!caller && guestId) {
@@ -80,31 +65,17 @@ export async function POST(request: Request) {
     return res
   }
 
-  if (storeKey) {
-    const existing = idempotencyStore.get(storeKey)
-    if (existing && existing.expires > Date.now()) {
-      if (existing.promise) return respond(await existing.promise)
-      if (existing.result !== undefined) return respond(existing.result)
-    } else if (existing) {
-      idempotencyStore.delete(storeKey)
-    }
-
-    evictIfNeeded()
-    // Register the in-flight promise before awaiting the DB so concurrent replays share it.
-    const promise = (async () => createOrder(await getDb(), buildInput()))()
-    idempotencyStore.set(storeKey, { expires: Date.now() + IDEMPOTENCY_TTL_MS, promise })
-
+  if (key) {
     try {
-      const order = await promise
-      const entry = idempotencyStore.get(storeKey)
-      if (entry) {
-        entry.result = order
-        entry.promise = undefined
-        entry.expires = Date.now() + IDEMPOTENCY_TTL_MS
-      }
+      const order = await placeOrderOnce(await getDb(), { callerScope, key, requestHash, input: buildInput() })
       return respond(order)
-    } catch {
-      idempotencyStore.delete(storeKey)
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Idempotency key reused with a different request') {
+        return respond({ error: 'Idempotency key reused with a different request' }, 409)
+      }
+      if (err instanceof Error && err.message === 'Idempotency key expired') {
+        return respond({ error: 'Idempotency key expired' }, 400)
+      }
       return respond({ error: 'Could not place order' }, 400)
     }
   }

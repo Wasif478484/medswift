@@ -217,6 +217,23 @@ export const orderLines = pgTable(
   ],
 )
 
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    id: serial('id').primaryKey(),
+    callerScope: text('caller_scope').notNull(),
+    key: text('key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    orderId: integer('order_id').references(() => orders.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { mode: 'date' }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { mode: 'date' }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('idempotency_keys_caller_scope_key_idx').on(table.callerScope, table.key),
+    index('idempotency_keys_expires_at_idx').on(table.expiresAt),
+  ],
+)
+
 // Demo-mode private document store: Vercel has no writable disk and no Blob token.
 export const prescriptionDocuments = pgTable('prescription_documents', {
   id: text('id')
@@ -248,6 +265,7 @@ export const schema = {
   stockEntries,
   orders,
   orderLines,
+  idempotencyKeys,
   users,
   accounts,
   sessions,

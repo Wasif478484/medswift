@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { deliveryFee, freeDeliveryOver } from '../data'
 import type { AreaId, PaymentMethod } from '../data'
-import { medicines, orderLines, orders, pharmacies, stockEntries } from './schema'
+import { idempotencyKeys, medicines, orderLines, orders, pharmacies, stockEntries } from './schema'
 
 import type { Db } from './types'
 
@@ -19,7 +19,20 @@ export interface PlaceOrderInput {
   lines: PlaceOrderLine[]
 }
 
-export async function createOrder(db: Db, input: PlaceOrderInput) {
+export type DbTx = Db extends { transaction(transaction: (tx: infer Tx) => Promise<unknown>): unknown } ? Tx : never
+
+export type PlacedOrder = NonNullable<Awaited<ReturnType<typeof getOrder>>>
+
+export interface PlaceOrderOnceArgs {
+  callerScope: string
+  key: string
+  requestHash: string
+  input: PlaceOrderInput
+}
+
+const IDEMPOTENCY_TTL_MS = 5 * 60 * 1000
+
+export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promise<PlacedOrder> {
   if (!input.pharmacyId || !Array.isArray(input.lines) || input.lines.length === 0) {
     throw new Error('Invalid order')
   }
@@ -33,80 +46,129 @@ export async function createOrder(db: Db, input: PlaceOrderInput) {
   }
   const lines = [...merged].map(([medicineId, qty]) => ({ medicineId, qty }))
 
-  return db.transaction(async (tx) => {
-    // Never accept orders from a closed or unverified pharmacy.
-    const store = await tx.select().from(pharmacies).where(eq(pharmacies.id, input.pharmacyId)).then((r) => r[0])
-    if (!store || !store.open || !store.verified) throw new Error('Pharmacy is not open for orders')
-    // Prices come from the live shelf inside the transaction; client prices are ignored.
-    const priced: { medicineId: string; qty: number; price: number }[] = []
-    for (const line of lines) {
-      const stock = await tx
-        .select()
-        .from(stockEntries)
-        .where(
-          and(
-            eq(stockEntries.pharmacyId, input.pharmacyId),
-            eq(stockEntries.medicineId, line.medicineId),
-          ),
-        )
-      if (!stock[0] || stock[0].qty < line.qty) {
-        throw new Error(`Insufficient stock for ${line.medicineId}`)
-      }
-      priced.push({ ...line, price: stock[0].price })
+  // Never accept orders from a closed or unverified pharmacy.
+  const store = await tx.select().from(pharmacies).where(eq(pharmacies.id, input.pharmacyId)).then((r) => r[0])
+  if (!store || !store.open || !store.verified) throw new Error('Pharmacy is not open for orders')
+  // Prices come from the live shelf inside the transaction; client prices are ignored.
+  const priced: { medicineId: string; qty: number; price: number }[] = []
+  for (const line of lines) {
+    const stock = await tx
+      .select()
+      .from(stockEntries)
+      .where(
+        and(
+          eq(stockEntries.pharmacyId, input.pharmacyId),
+          eq(stockEntries.medicineId, line.medicineId),
+        ),
+      )
+    if (!stock[0] || stock[0].qty < line.qty) {
+      throw new Error(`Insufficient stock for ${line.medicineId}`)
     }
+    priced.push({ ...line, price: stock[0].price })
+  }
 
-    const subtotal = priced.reduce((sum, line) => sum + line.price * line.qty, 0)
-    const fee = subtotal >= freeDeliveryOver ? 0 : deliveryFee
-    const total = subtotal + fee
-    const draftNumber = `pending-${randomUUID()}`
+  const subtotal = priced.reduce((sum, line) => sum + line.price * line.qty, 0)
+  const fee = subtotal >= freeDeliveryOver ? 0 : deliveryFee
+  const total = subtotal + fee
+  const draftNumber = `pending-${randomUUID()}`
 
-    const [order] = await tx
-      .insert(orders)
-      .values({
-        pharmacyId: input.pharmacyId,
-        area: input.area,
-        payment: input.payment,
-        status: 0,
-        subtotal,
-        fee,
-        total,
-        customerEmail: input.customerEmail ?? null,
-        orderNumber: draftNumber,
-        trackToken: randomUUID().replace(/-/g, ''),
-      })
+  const [inserted] = await tx
+    .insert(orders)
+    .values({
+      pharmacyId: input.pharmacyId,
+      area: input.area,
+      payment: input.payment,
+      status: 0,
+      subtotal,
+      fee,
+      total,
+      customerEmail: input.customerEmail ?? null,
+      orderNumber: draftNumber,
+      trackToken: randomUUID().replace(/-/g, ''),
+    })
+    .returning()
+
+  await tx
+    .update(orders)
+    .set({ orderNumber: `MS-${inserted.id}` })
+    .where(eq(orders.id, inserted.id))
+
+  await tx.insert(orderLines).values(
+    priced.map((line) => ({
+      orderId: inserted.id,
+      medicineId: line.medicineId,
+      qty: line.qty,
+      price: line.price,
+    })),
+  )
+
+  for (const line of priced) {
+    // Conditional decrement prevents overselling when two buyers reserve the last unit.
+    const reserved = await tx
+      .update(stockEntries)
+      .set({ qty: sql`${stockEntries.qty} - ${line.qty}` })
+      .where(
+        and(
+          eq(stockEntries.pharmacyId, input.pharmacyId),
+          eq(stockEntries.medicineId, line.medicineId),
+          gte(stockEntries.qty, line.qty),
+        ),
+      )
       .returning()
+    if (!reserved[0]) throw new Error(`Insufficient stock for ${line.medicineId}`)
+  }
 
-    await tx
-      .update(orders)
-      .set({ orderNumber: `MS-${order.id}` })
-      .where(eq(orders.id, order.id))
+  const order = await getOrder(tx as Db, inserted.id)
+  if (!order) throw new Error('Could not place order')
+  return order
+}
 
-    await tx.insert(orderLines).values(
-      priced.map((line) => ({
-        orderId: order.id,
-        medicineId: line.medicineId,
-        qty: line.qty,
-        price: line.price,
-      })),
-    )
+export async function createOrder(db: Db, input: PlaceOrderInput): Promise<PlacedOrder | null> {
+  return db.transaction(async (tx) => createOrderWithTx(tx, input))
+}
 
-    for (const line of priced) {
-      // Conditional decrement prevents overselling when two buyers reserve the last unit.
-      const reserved = await tx
-        .update(stockEntries)
-        .set({ qty: sql`${stockEntries.qty} - ${line.qty}` })
-        .where(
-          and(
-            eq(stockEntries.pharmacyId, input.pharmacyId),
-            eq(stockEntries.medicineId, line.medicineId),
-            gte(stockEntries.qty, line.qty),
-          ),
-        )
-        .returning()
-      if (!reserved[0]) throw new Error(`Insufficient stock for ${line.medicineId}`)
+// One durable checkout per (callerScope,key); advisory lock serializes replays across instances.
+export async function placeOrderOnce(db: Db, args: PlaceOrderOnceArgs): Promise<PlacedOrder> {
+  const lockName = args.callerScope + ':' + args.key
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockName}))`)
+
+    const existing = await tx
+      .select()
+      .from(idempotencyKeys)
+      .where(and(eq(idempotencyKeys.callerScope, args.callerScope), eq(idempotencyKeys.key, args.key)))
+      .then((r) => r[0])
+
+    if (existing) {
+      if (existing.requestHash !== args.requestHash) throw new Error('Idempotency key reused with a different request')
+      // Replay within original retention returns the original; expired keys are not silently recreated.
+      if (existing.expiresAt.getTime() <= Date.now()) throw new Error('Idempotency key expired')
+      if (existing.orderId !== null) {
+        const order = await getOrder(tx as Db, existing.orderId)
+        if (order) return order
+      }
     }
 
-    return getOrder(tx as Db, order.id)
+    const order = await createOrderWithTx(tx, args.input)
+    const createdAt = new Date()
+    const expiresAt = new Date(createdAt.getTime() + IDEMPOTENCY_TTL_MS)
+
+    if (existing) {
+      await tx
+        .update(idempotencyKeys)
+        .set({ requestHash: args.requestHash, orderId: order.id, expiresAt })
+        .where(and(eq(idempotencyKeys.callerScope, args.callerScope), eq(idempotencyKeys.key, args.key)))
+    } else {
+      await tx.insert(idempotencyKeys).values({
+        callerScope: args.callerScope,
+        key: args.key,
+        requestHash: args.requestHash,
+        orderId: order.id,
+        createdAt,
+        expiresAt,
+      })
+    }
+    return order
   })
 }
 
