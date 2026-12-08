@@ -3,6 +3,7 @@ import { auth } from '../../../src/auth'
 import { claimsFromRequest } from '../../../src/auth-mobile'
 import { getDb } from '../../../src/db/client'
 import { createOrder, getOrder, placeOrderOnce } from '../../../src/db/orders'
+import { isValidCoords } from '../../../src/pricing'
 import { listCustomerOrderIds } from '../../../src/db/customers'
 
 export async function GET(request: Request) {
@@ -48,6 +49,9 @@ export async function POST(request: Request) {
     area: validated.area,
     payment: 'cod' as const,
     customerEmail: caller,
+    customerLat: validated.customerLat,
+    customerLng: validated.customerLng,
+    deliveryAddress: validated.deliveryAddress,
     lines: validated.lines,
   })
 
@@ -107,7 +111,28 @@ function validateOrderBody(body: unknown) {
     if (!Number.isInteger(line.qty) || (line.qty as number) <= 0) return { ok: false as const, error: 'invalid qty' }
     lines.push({ medicineId, qty: line.qty as number })
   }
-  return { ok: true as const, pharmacyId, area, payment: payment as string, lines }
+  const customerLat = typeof b.customerLat === 'number' ? b.customerLat : null
+  const customerLng = typeof b.customerLng === 'number' ? b.customerLng : null
+  if ((customerLat === null) !== (customerLng === null)) {
+    return { ok: false as const, error: 'customerLat and customerLng must be sent together' }
+  }
+  if (customerLat !== null && !isValidCoords({ lat: customerLat, lng: customerLng })) {
+    return { ok: false as const, error: 'invalid customer coordinates' }
+  }
+  const deliveryAddress =
+    b.deliveryAddress && typeof b.deliveryAddress === 'object' && !Array.isArray(b.deliveryAddress)
+      ? (b.deliveryAddress as Record<string, unknown>)
+      : null
+  return {
+    ok: true as const,
+    pharmacyId,
+    area,
+    payment: payment as string,
+    lines,
+    customerLat,
+    customerLng,
+    deliveryAddress,
+  }
 }
 
 function stableStringify(value: unknown): string {

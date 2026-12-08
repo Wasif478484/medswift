@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { ORDER_STATES, formatPKR } from '../../src/data'
 import { Badge, PortalHeader } from '../../src/components'
 import { Icon } from '../../src/icons'
@@ -13,12 +13,66 @@ type Order = {
   area?: string
   total?: number
   pharmacy: { name: string; address?: string } | null
+  deliveryAddress?: { addressLine?: string } | null
 }
 
-export function RiderView({ initialOrders, email }: { initialOrders: Order[]; email: string }) {
-  const [online, setOnline] = useState(true)
+function openDirections(destination: string) {
+  window.open(
+    `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`,
+    '_blank',
+    'noopener,noreferrer',
+  )
+}
+
+export function RiderView({
+  initialOrders,
+  email,
+  initialOnline,
+}: {
+  initialOrders: Order[]
+  email: string
+  initialOnline: boolean
+}) {
+  const [online, setOnline] = useState(initialOnline)
   const [orders, setOrders] = useState(initialOrders)
   const [pending, startTransition] = useTransition()
+
+  const toggleOnline = async () => {
+    const next = !online
+    setOnline(next)
+    try {
+      await fetch('/api/rider', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'online', online: next }),
+      })
+    } catch {
+      setOnline(!next)
+    }
+  }
+
+  // While online with an active delivery, stream GPS to the server every ~7s.
+  const hasActiveDelivery = orders.some((order) => order.status === 4)
+  useEffect(() => {
+    if (!online || !hasActiveDelivery) return
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return
+    let lastSent = 0
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const now = Date.now()
+        if (now - lastSent < 7000) return
+        lastSent = now
+        fetch('/api/rider/location', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lat: position.coords.latitude, lng: position.coords.longitude }),
+        }).catch(() => {})
+      },
+      undefined,
+      { enableHighAccuracy: true, maximumAge: 5000 },
+    )
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [online, hasActiveDelivery])
 
   const refresh = () =>
     startTransition(async () => {
@@ -52,7 +106,7 @@ export function RiderView({ initialOrders, email }: { initialOrders: Order[]; em
             className="switch switch--lg"
             checked={online}
             aria-label="Toggle online availability"
-            onChange={() => setOnline((v) => !v)}
+            onChange={toggleOnline}
           />
         </label>
 
@@ -114,7 +168,7 @@ export function RiderView({ initialOrders, email }: { initialOrders: Order[]; em
                       <Icon name="pin" size={16} />
                       <div>
                         <span>Deliver to</span>
-                        <strong>{order.area}</strong>
+                        <strong>{order.deliveryAddress?.addressLine ?? order.area}</strong>
                       </div>
                     </div>
                   )}
@@ -128,6 +182,18 @@ export function RiderView({ initialOrders, email }: { initialOrders: Order[]; em
                 )}
 
                 <div className="rider-job-actions">
+                  {order.status === 3 && order.pharmacy?.address && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => openDirections(order.pharmacy!.address!)}>
+                      <Icon name="pin" size={15} />
+                      Navigate to pharmacy
+                    </button>
+                  )}
+                  {order.status === 4 && order.deliveryAddress?.addressLine && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => openDirections(order.deliveryAddress!.addressLine!)}>
+                      <Icon name="pin" size={15} />
+                      Navigate to customer
+                    </button>
+                  )}
                   {order.status === 3 && (
                     <button
                       type="button"

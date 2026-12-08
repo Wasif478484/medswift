@@ -1,9 +1,15 @@
+import { eq } from 'drizzle-orm'
+
 import { getDb } from '../../../../src/db/client'
 import { getOrder, pharmacyAction } from '../../../../src/db/orders'
+import { getRider } from '../../../../src/db/riders'
+import { orders, pharmacies } from '../../../../src/db/schema'
 import { requireApiRole } from '../../../../src/auth-guards'
 import { canPharmacyActOnOrder, canReadOrder, getOrderRecord } from '../../../../src/db/order-access'
 import { auth } from '../../../../src/auth'
 import { claimsFromRequest } from '../../../../src/auth-mobile'
+import { isValidCoords } from '../../../../src/pricing'
+import { canSeeOtp, etaForOrder } from '../../../../src/track'
 
 async function callerIdentity(request: Request) {
   const staff = await requireApiRole(request, 'pharmacy', 'rider', 'admin')
@@ -38,7 +44,70 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!record || !canReadOrder(record, identity, token)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }
-  return Response.json(order)
+
+  const otpVisible = canSeeOtp({
+    token,
+    orderToken: record.trackToken,
+    callerEmail: identity.email,
+    orderEmail: record.customerEmail,
+  })
+  const [pharmacyRow, otpRow, rider] = await Promise.all([
+    db
+      .select({
+        name: pharmacies.name,
+        address: pharmacies.address,
+        lat: pharmacies.lat,
+        lng: pharmacies.lng,
+      })
+      .from(pharmacies)
+      .where(eq(pharmacies.id, record.pharmacyId))
+      .then((rows) => rows[0]),
+    otpVisible
+      ? db
+          .select({ deliveryOtp: orders.deliveryOtp })
+          .from(orders)
+          .where(eq(orders.id, record.id))
+          .then((rows) => rows[0])
+      : null,
+    record.status === 4 && record.riderId ? getRider(db, record.riderId) : null,
+  ])
+
+  const pharmacyCoords = pharmacyRow ? { lat: pharmacyRow.lat, lng: pharmacyRow.lng } : null
+  const pharmacyLocation =
+    pharmacyRow && isValidCoords(pharmacyCoords)
+      ? {
+          lat: pharmacyCoords.lat,
+          lng: pharmacyCoords.lng,
+          address: pharmacyRow.address,
+          name: pharmacyRow.name,
+        }
+      : null
+
+  // A rider position exists only while out for delivery and only when it is real.
+  let riderLocation: { lat: number; lng: number; updatedAt: string | null } | null = null
+  if (rider) {
+    const riderCoords = { lat: rider.currentLat, lng: rider.currentLng }
+    if (isValidCoords(riderCoords)) {
+      riderLocation = {
+        lat: riderCoords.lat,
+        lng: riderCoords.lng,
+        updatedAt: rider.lastLocationAt?.toISOString() ?? null,
+      }
+    }
+  }
+
+  const customerCoords = { lat: order.customerLat, lng: order.customerLng }
+  const customerLocation = isValidCoords(customerCoords) ? customerCoords : null
+
+  const payload: Record<string, unknown> = {
+    ...order,
+    riderLocation,
+    pharmacyLocation,
+    customerLocation,
+    etaMin: etaForOrder({ rider: riderLocation, customer: customerLocation }),
+  }
+  if (otpVisible && otpRow?.deliveryOtp) payload.deliveryOtp = otpRow.deliveryOtp
+  return Response.json(payload)
 }
 
 const PHARMACY_ACTIONS = ['accept', 'ready', 'complete'] as const

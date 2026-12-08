@@ -2,6 +2,8 @@ import { and, asc, eq, gt, ilike, or } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { AREAS, CATEGORIES, etaFor, sortOffers } from '../data'
 import type { AreaId, Category, Form, Medicine, Offer, Pharmacy, SortMode } from '../data'
+import { haversineKm, isValidCoords } from '../pricing'
+import type { Coords } from '../pricing'
 import { medicines, pharmacies, searchMisses, stockEntries } from './schema'
 import type { Db } from './types'
 
@@ -18,6 +20,8 @@ export interface GetOffersParams {
   limit?: number
   offset?: number
   logMiss?: boolean
+  customerLat?: number | null
+  customerLng?: number | null
 }
 
 export interface MedicineSuggestion {
@@ -52,6 +56,7 @@ function mapOfferRow(
     stock_entries: typeof stockEntries.$inferSelect
   },
   area: AreaId,
+  customer: Coords | null = null,
 ): Offer {
   const medicine: Medicine = {
     id: row.medicines.id,
@@ -79,7 +84,15 @@ function mapOfferRow(
     distances: row.pharmacies.distances,
     stock: {},
   }
-  const distanceKm = pharmacy.distances[area]
+  // Real coordinates win when both endpoints exist; area estimates are the fallback.
+  const pharmacyCoords =
+    row.pharmacies.lat != null && row.pharmacies.lng != null
+      ? { lat: row.pharmacies.lat, lng: row.pharmacies.lng }
+      : null
+  const distanceKm =
+    customer && pharmacyCoords
+      ? haversineKm(pharmacyCoords, customer)
+      : (pharmacy.distances[area] ?? 0)
   return {
     medicine,
     pharmacy,
@@ -137,7 +150,11 @@ export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[
     }
   }
 
-  const offers = rows.map((row) => mapOfferRow(row, area))
+  const customer =
+    isValidCoords({ lat: params.customerLat, lng: params.customerLng })
+      ? ({ lat: params.customerLat, lng: params.customerLng } as Coords)
+      : null
+  const offers = rows.map((row) => mapOfferRow(row, area, customer))
 
   // Pre-sort by identity so equal primary keys keep a stable order across calls.
   const tied = offers.sort(

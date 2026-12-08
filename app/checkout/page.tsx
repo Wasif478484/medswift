@@ -1,12 +1,27 @@
 'use client'
 
 import Link from 'next/link'
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { AREAS, formatPKR } from '../../src/data'
+import type { AreaId } from '../../src/data'
 import { useCart } from '../providers'
 import { Badge, StorefrontShell } from '../../src/components'
+import { AddressPicker } from '../../src/components/AddressPicker'
+import type { PickedAddress } from '../../src/components/AddressPicker'
 import { Icon } from '../../src/icons'
+
+interface SavedAddress {
+  id: string
+  label: string
+  recipientName: string
+  phone: string
+  addressLine: string
+  area: AreaId
+  lat: number | null
+  lng: number | null
+  isDefault: boolean
+}
 
 function CheckoutInner() {
   const params = useSearchParams()
@@ -14,8 +29,64 @@ function CheckoutInner() {
   const initialMethod = params.get('method') === 'wallet' ? 'wallet' : 'card'
   const [method, setMethod] = useState<'card' | 'wallet'>(initialMethod)
   const [prepared, setPrepared] = useState(false)
+  const [saved, setSaved] = useState<SavedAddress[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [addressError, setAddressError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<PickedAddress>(() => ({
+    addressLine: cart.deliveryAddress?.addressLine ?? '',
+    area: cart.deliveryAddress?.area ?? cart.area,
+    lat: cart.deliveryAddress?.lat ?? null,
+    lng: cart.deliveryAddress?.lng ?? null,
+  }))
 
-  const areaLabel = AREAS.find((a) => a.id === cart.area)?.label ?? 'Gulshan-e-Iqbal, Karachi'
+  useEffect(() => {
+    let active = true
+    fetch('/api/addresses')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return
+        setSaved(Array.isArray(data.addresses) ? data.addresses : [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const chooseSaved = (address: SavedAddress) => {
+    setSelectedId(address.id)
+    setAddressError(null)
+    setPrepared(false)
+    setDraft({
+      addressLine: address.addressLine,
+      area: address.area,
+      lat: address.lat,
+      lng: address.lng,
+    })
+  }
+
+  const changeAddress = (next: PickedAddress) => {
+    setSelectedId(null)
+    setAddressError(null)
+    setPrepared(false)
+    setDraft(next)
+  }
+
+  const proceed = () => {
+    if (!draft.addressLine.trim()) {
+      setAddressError('Choose a saved address or enter your delivery address first.')
+      return
+    }
+    const chosen = saved.find((address) => address.id === selectedId)
+    cart.setDeliveryAddress({
+      ...draft,
+      recipientName: chosen?.recipientName,
+      phone: chosen?.phone,
+    })
+    if (draft.area !== cart.area) cart.setArea(draft.area)
+    setAddressError(null)
+    setPrepared(true)
+  }
 
   return (
     <section className="system-page">
@@ -81,8 +152,41 @@ function CheckoutInner() {
               </div>
 
               <div className="cart-section" style={{ marginTop: 20 }}>
-                <h3>Delivery area</h3>
-                <p className="panel-sub">{areaLabel}</p>
+                <h3>Delivery address</h3>
+                {saved.length > 0 && (
+                  <div className="pay-options" style={{ marginBottom: 12 }}>
+                    {saved.map((address) => (
+                      <label
+                        key={address.id}
+                        className={`pay-option${selectedId === address.id ? ' is-active' : ''}`}
+                      >
+                        <input
+                          type="radio"
+                          name="saved-address"
+                          checked={selectedId === address.id}
+                          onChange={() => chooseSaved(address)}
+                        />
+                        <Icon name="pin" size={19} />
+                        <span>
+                          <strong>
+                            {address.label} · {address.recipientName}
+                          </strong>
+                          <small>
+                            {address.addressLine} ·{' '}
+                            {AREAS.find((area) => area.id === address.area)?.short ?? address.area}
+                          </small>
+                        </span>
+                        <span className="pay-radio" aria-hidden="true" />
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <AddressPicker value={draft} onChange={changeAddress} />
+                {addressError && (
+                  <p className="promo-error" role="alert">
+                    {addressError}
+                  </p>
+                )}
               </div>
 
               {prepared && (
@@ -93,7 +197,9 @@ function CheckoutInner() {
                   <div>
                     <strong>Online Payment session prepared ({method === 'card' ? 'Card' : 'Mobile Wallet'})</strong>
                     <p>
-                      Payment gateway integration will finalize charge authorization for{' '}
+                      Delivering to {draft.addressLine} (
+                      {AREAS.find((area) => area.id === draft.area)?.short ?? draft.area}). Payment gateway
+                      integration will finalize charge authorization for{' '}
                       <span className="tabular-nums">{formatPKR(cart.total)}</span>. No charge has been made yet.
                     </p>
                   </div>
@@ -123,7 +229,7 @@ function CheckoutInner() {
                 type="button"
                 className="btn btn-primary btn-block"
                 style={{ marginTop: 20 }}
-                onClick={() => setPrepared(true)}
+                onClick={proceed}
               >
                 <Icon name="card" size={16} />
                 {prepared ? 'Online Payment Prepared' : `Proceed to Online Payment · ${formatPKR(cart.total)}`}

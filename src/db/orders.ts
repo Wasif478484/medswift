@@ -1,7 +1,9 @@
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { and, eq, gte, sql } from 'drizzle-orm'
-import { deliveryFee, freeDeliveryOver } from '../data'
+import { freeDeliveryOver } from '../data'
 import type { AreaId, PaymentMethod } from '../data'
+import { deliveryFeeFor, haversineKm, isValidCoords, riderPayoutFor } from '../pricing'
+import type { Coords } from '../pricing'
 import { idempotencyKeys, medicines, orderLines, orders, pharmacies, stockEntries } from './schema'
 
 import type { Db } from './types'
@@ -16,6 +18,9 @@ export interface PlaceOrderInput {
   area: AreaId
   payment: PaymentMethod
   customerEmail?: string | null
+  customerLat?: number | null
+  customerLng?: number | null
+  deliveryAddress?: Record<string, unknown> | null
   lines: PlaceOrderLine[]
 }
 
@@ -74,8 +79,22 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
   }
 
   const subtotal = priced.reduce((sum, line) => sum + line.price * line.qty, 0)
-  const fee = subtotal >= freeDeliveryOver ? 0 : deliveryFee
+  const customer =
+    input.customerLat != null && input.customerLng != null
+      ? { lat: input.customerLat, lng: input.customerLng }
+      : null
+  const pharmacyCoords =
+    store.lat != null && store.lng != null ? { lat: store.lat, lng: store.lng } : null
+  // Real distance only when both endpoints are real; otherwise fall back to the flat fee.
+  const distanceKm =
+    isValidCoords(customer) && isValidCoords(pharmacyCoords)
+      ? haversineKm(pharmacyCoords, customer as Coords)
+      : null
+  const fee = deliveryFeeFor(distanceKm, subtotal)
   const total = subtotal + fee
+  const deliveryPayout = riderPayoutFor(distanceKm)
+  const commissionAmount = Math.round(subtotal * store.commissionRate)
+  const deliveryOtp = String(randomInt(1000, 10000))
   const draftNumber = `pending-${randomUUID()}`
 
   const [inserted] = await tx
@@ -91,6 +110,12 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
       customerEmail: input.customerEmail ?? null,
       orderNumber: draftNumber,
       trackToken: randomUUID().replace(/-/g, ''),
+      customerLat: customer?.lat ?? null,
+      customerLng: customer?.lng ?? null,
+      deliveryAddress: input.deliveryAddress ?? null,
+      deliveryOtp,
+      deliveryPayout,
+      commissionAmount,
     })
     .returning()
 
@@ -218,6 +243,9 @@ export async function getOrder(db: Db, id: number | string) {
       : null,
     area: order.area as AreaId,
     payment: order.payment as PaymentMethod,
+    deliveryAddress: order.deliveryAddress ?? null,
+    customerLat: order.customerLat ?? null,
+    customerLng: order.customerLng ?? null,
     status: order.status,
     rerouted: order.rerouted,
     subtotal: order.subtotal,

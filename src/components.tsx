@@ -27,6 +27,8 @@ import type {
 } from './data'
 import { Icon, Logo } from './icons'
 import type { IconName } from './icons'
+import { AddressPicker } from './components/AddressPicker'
+import type { PickedAddress } from './components/AddressPicker'
 import { useCart } from '../app/providers'
 
 /* ------------------------------------------------------------------ */
@@ -473,6 +475,13 @@ export function SiteHeader({
   const [activeIndex, setActiveIndex] = useState(-1)
   const [notifOpen, setNotifOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [locationOpen, setLocationOpen] = useState(false)
+  const [locationDraft, setLocationDraft] = useState<PickedAddress>({
+    addressLine: '',
+    area: 'gulshan',
+    lat: null,
+    lng: null,
+  })
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [userEmail, setUserEmail] = useState<string | null>(null)
@@ -575,6 +584,27 @@ export function SiteHeader({
     }
   }
 
+  const openLocation = () => {
+    const current = cart.deliveryAddress
+    setLocationDraft({
+      addressLine: current?.addressLine ?? '',
+      area: current?.area ?? activeArea,
+      lat: current?.lat ?? null,
+      lng: current?.lng ?? null,
+    })
+    setLocationOpen(true)
+  }
+
+  const saveLocation = () => {
+    handleArea(locationDraft.area)
+    cart.setDeliveryAddress({
+      ...locationDraft,
+      recipientName: cart.deliveryAddress?.recipientName,
+      phone: cart.deliveryAddress?.phone,
+    })
+    setLocationOpen(false)
+  }
+
   return (
     <header className="site-header">
       <div className="wrap header-inner">
@@ -593,7 +623,32 @@ export function SiteHeader({
             <Logo />
           </Link>
           <div className="header-area">
-            <AreaSelect area={activeArea} onChange={handleArea} prefix="Delivering to:" />
+            <button
+              type="button"
+              className="area-select"
+              aria-haspopup="dialog"
+              aria-expanded={locationOpen}
+              aria-label={`Change delivery location, currently ${AREAS.find((a) => a.id === activeArea)?.short ?? 'Karachi'}`}
+              style={{ cursor: 'pointer', paddingRight: 26 }}
+              onClick={openLocation}
+            >
+              <Icon name="pin" size={14} />
+              <span className="area-prefix">Delivering to:</span>
+              <span
+                style={{
+                  fontSize: '0.7813rem',
+                  fontWeight: 600,
+                  letterSpacing: '-0.01em',
+                  maxWidth: 136,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {AREAS.find((a) => a.id === activeArea)?.short ?? 'Karachi'}
+              </span>
+              <Icon name="chevron-down" size={13} className="area-chevron" />
+            </button>
           </div>
         </div>
 
@@ -836,6 +891,26 @@ export function SiteHeader({
           </button>
         </div>
       </div>
+
+      {locationOpen && (
+        <Modal
+          title="Delivery location"
+          description="Pin your address on the map or enter it manually."
+          onClose={() => setLocationOpen(false)}
+          footer={
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setLocationOpen(false)}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-primary" onClick={saveLocation}>
+                Save location
+              </button>
+            </div>
+          }
+        >
+          <AddressPicker value={locationDraft} onChange={setLocationDraft} />
+        </Modal>
+      )}
     </header>
   )
 }

@@ -8,6 +8,7 @@ import { getOffers } from '../../src/db/queries'
 import { ORDER_STATES, formatPKR } from '../../src/data'
 import { StorefrontShell } from '../../src/components'
 import RxConvert from './RxConvert'
+import AddressBook from './AddressBook'
 
 export const dynamic = 'force-dynamic'
 
@@ -85,6 +86,9 @@ export default async function AccountPage() {
                 ))}
               </ul>
             )}
+          </section>
+          <section style={{ marginTop: 32 }}>
+            <AddressBook />
           </section>
         </div>
       </section>

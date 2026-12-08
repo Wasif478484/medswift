@@ -4,24 +4,34 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ORDER_STATES } from '../../src/data'
-import { RouteMap, Stepper, StorefrontShell } from '../../src/components'
+import { Stepper, StorefrontShell } from '../../src/components'
+import type { LatLng } from '../../src/maps/loadGoogleMaps'
+import { LiveTrackMap } from './LiveTrackMap'
 
 type OrderLine = { medicine: { id: string; name: string }; qty: number; price: number }
 type Order = {
   id: number
   orderNumber: string
   status: number
-  pharmacy: { name: string } | null
+  pharmacy: { name: string; address?: string } | null
   area: string
   payment: string
   subtotal: number
   fee: number
   total: number
   lines: OrderLine[]
+  deliveryAddress?: { addressLine?: string } | null
+  pharmacyLocation?: (LatLng & { name: string; address: string }) | null
+  customerLocation?: LatLng | null
+  riderLocation?: (LatLng & { updatedAt: string | null }) | null
+  deliveryOtp?: string | null
+  etaMin?: number | null
 }
 
 const LS_ID = 'medswift-order'
 const LS_TOKEN = 'medswift-order-token'
+const LIVE_POLL_MS = 4000
+const IDLE_POLL_MS = 10000
 
 function TrackInner() {
   const params = useSearchParams()
@@ -53,28 +63,32 @@ function TrackInner() {
   useEffect(() => {
     if (!orderId) return
     let cancelled = false
+    let timer: number | undefined
     const load = async () => {
+      // Poll fast only while the rider is out; otherwise refresh slowly.
+      let nextDelay = IDLE_POLL_MS
       try {
         const query = token ? `?token=${encodeURIComponent(token)}` : ''
         const res = await fetch(`/api/orders/${orderId}${query}`)
         if (!res.ok) {
           if (!cancelled) setError('Order not found or not authorized')
-          return
-        }
-        const data = (await res.json()) as Order
-        if (!cancelled) {
-          setOrder(data)
-          setError(null)
+        } else {
+          const data = (await res.json()) as Order
+          if (!cancelled) {
+            setOrder(data)
+            setError(null)
+            if (data.status === 4) nextDelay = LIVE_POLL_MS
+          }
         }
       } catch {
         if (!cancelled) setError('Could not reach the order service')
       }
+      if (!cancelled) timer = window.setTimeout(load, nextDelay)
     }
     load()
-    const timer = window.setInterval(load, 3000)
     return () => {
       cancelled = true
-      window.clearInterval(timer)
+      if (timer) window.clearTimeout(timer)
     }
   }, [orderId, token])
 
@@ -101,8 +115,20 @@ function TrackInner() {
         <h1 className="display">{ORDER_STATES[order?.status ?? 0]}</h1>
         <p className="section-lead" aria-live="polite">{order?.pharmacy?.name ?? 'Matching pharmacy'} · {order?.area ?? ''}</p>
 
-        <RouteMap progress={order ? Math.min(100, (order.status / 5) * 100) : 0} />
-        <Stepper steps={ORDER_STATES} current={order?.status ?? 0} />
+        {order?.deliveryOtp ? (
+          <div className="summary-card" style={{ marginTop: 16 }}>
+            <h2 className="tabular-nums">Delivery OTP: {order.deliveryOtp}</h2>
+            <p className="track-note" style={{ marginTop: 6 }}>Share this code with the rider when your order arrives.</p>
+          </div>
+        ) : null}
+
+        <div style={{ marginTop: 16 }}>
+          <LiveTrackMap order={order} />
+        </div>
+
+        <div className="track-stepper-wrap" style={{ marginTop: 16 }}>
+          <Stepper steps={ORDER_STATES} current={order?.status ?? 0} />
+        </div>
 
         {delivered ? (
           <div className="delivered-card">
