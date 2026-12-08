@@ -1,15 +1,21 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from 'react'
 import {
   AREAS,
+  MEDICINES,
   PAYMENT_LABEL,
-  deliveryFee,
   etaRange,
   formatPKR,
   freeDeliveryOver,
@@ -18,11 +24,58 @@ import type {
   AreaId,
   Medicine,
   PaymentMethod,
-  Pharmacy,
 } from './data'
 import { Icon, Logo } from './icons'
 import type { IconName } from './icons'
-import type { Screen } from './types'
+import { useCart } from '../app/providers'
+
+/* ------------------------------------------------------------------ */
+/* Theme store (Light Mode default, header/account toggle)             */
+/* ------------------------------------------------------------------ */
+
+function subscribeTheme(callback: () => void) {
+  window.addEventListener('medswift-theme-change', callback)
+  window.addEventListener('storage', callback)
+  return () => {
+    window.removeEventListener('medswift-theme-change', callback)
+    window.removeEventListener('storage', callback)
+  }
+}
+
+function getThemeSnapshot() {
+  return document.documentElement.dataset.theme === 'dark'
+}
+
+export function useTheme() {
+  const dark = useSyncExternalStore(subscribeTheme, getThemeSnapshot, () => false)
+  const toggle = useCallback(() => {
+    const next = !getThemeSnapshot()
+    document.documentElement.dataset.theme = next ? 'dark' : 'light'
+    try {
+      window.localStorage.setItem('medswift-theme', next ? 'dark' : 'light')
+    } catch {
+      /* ignore */
+    }
+    window.dispatchEvent(new Event('medswift-theme-change'))
+  }, [])
+  return { dark, toggle }
+}
+
+export function ThemeToggle({ compact = false }: { compact?: boolean }) {
+  const { dark, toggle } = useTheme()
+  return (
+    <button
+      type="button"
+      className={compact ? 'icon-btn theme-icon-btn' : 'menu-item-btn'}
+      onClick={toggle}
+      aria-pressed={dark}
+      aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`}
+    >
+      <Icon name={dark ? 'sun' : 'moon'} size={17} />
+      {!compact && <span>{dark ? 'Switch to Light mode' : 'Switch to Dark mode'}</span>}
+    </button>
+  )
+}
 
 /* ------------------------------------------------------------------ */
 /* Small primitives                                                    */
@@ -31,14 +84,16 @@ import type { Screen } from './types'
 export function AreaSelect({
   area,
   onChange,
+  prefix,
 }: {
   area: AreaId
   onChange: (area: AreaId) => void
+  prefix?: string
 }) {
   return (
     <label className="area-select">
-      <Icon name="pin" size={15} />
-      <span className="sr-only">Delivery area</span>
+      <Icon name="pin" size={14} />
+      {prefix ? <span className="area-prefix">{prefix}</span> : <span className="sr-only">Delivery area</span>}
       <select
         value={area}
         onChange={(event) => onChange(event.target.value as AreaId)}
@@ -88,7 +143,7 @@ export function PackTile({
   medicine,
   size = 'md',
 }: {
-  medicine: Medicine
+  medicine: Pick<Medicine, 'name' | 'brand' | 'strength' | 'form' | 'tone'>
   size?: 'sm' | 'md' | 'lg'
 }) {
   const shortName = medicine.name.split(' ')[0]
@@ -131,7 +186,10 @@ export function Modal({
   const cardRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const closeHandler = useRef(onClose)
-  closeHandler.current = onClose
+
+  useEffect(() => {
+    closeHandler.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null
@@ -360,23 +418,23 @@ export function Stepper({
 }
 
 /* ------------------------------------------------------------------ */
-/* Site header                                                         */
+/* Sticky Storefront Header with Live Autocomplete                     */
 /* ------------------------------------------------------------------ */
 
-function useMobileMenu(open: boolean, close: () => void) {
-  useEffect(() => {
-    if (!open) return
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = previousOverflow
-    }
-  }, [open, close])
+interface SuggestItem {
+  id: string
+  name: string
+  brand: string
+  strength: string
+  form: string
+}
+
+interface NotificationItem {
+  id: number
+  title: string
+  body: string
+  read: boolean
+  createdAt: string
 }
 
 export function SiteHeader({
@@ -385,126 +443,436 @@ export function SiteHeader({
   cartCount,
   onHome,
   onSearch,
-  onHow,
   onRx,
-  onPortal,
   onCart,
   onAccount,
+  initialQuery = '',
 }: {
+  area?: AreaId
+  onArea?: (area: AreaId) => void
+  cartCount?: number
+  onHome?: () => void
+  onSearch?: () => void
+  onHow?: () => void
+  onRx?: () => void
+  onPortal?: () => void
+  onCart?: () => void
   onAccount?: () => void
-  area: AreaId
-  onArea: (area: AreaId) => void
-  cartCount: number
-  onHome: () => void
-  onSearch: () => void
-  onHow: () => void
-  onRx: () => void
-  onPortal: () => void
-  onCart: () => void
+  initialQuery?: string
 }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  useMobileMenu(menuOpen, () => setMenuOpen(false))
+  const router = useRouter()
+  const cart = useCart()
+  const activeArea = area ?? cart.area
+  const handleArea = onArea ?? cart.setArea
+  const activeCount = cartCount ?? cart.count
+  const handleCart = onCart ?? cart.openCart
 
-  const go = (action: () => void) => {
-    setMenuOpen(false)
-    action()
+  const [query, setQuery] = useState(initialQuery)
+  const [suggestions, setSuggestions] = useState<SuggestItem[]>([])
+  const [suggestOpen, setSuggestOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [notifications, setNotifications] = useState<NotificationItem[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [userEmail, setUserEmail] = useState<string | null>(null)
+
+  const searchWrapRef = useRef<HTMLDivElement>(null)
+  const notifRef = useRef<HTMLDivElement>(null)
+  const accountRef = useRef<HTMLDivElement>(null)
+  const listboxId = useId()
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/auth/session')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.user?.email) setUserEmail(String(data.user.email))
+      })
+      .catch(() => {})
+
+    fetch('/api/notifications')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data) {
+          setNotifications(Array.isArray(data.notifications) ? data.notifications : [])
+          setUnreadCount(Number(data.unreadCount ?? 0))
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const trimmed = query.trim()
+    if (trimmed.length < 2) {
+      setSuggestions([])
+      setActiveIndex(-1)
+      return
+    }
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/medicines/suggest?q=${encodeURIComponent(trimmed)}`, {
+          signal: controller.signal,
+        })
+        if (!res.ok) return
+        const data = await res.json()
+        setSuggestions(Array.isArray(data.suggestions) ? data.suggestions : [])
+        setActiveIndex(-1)
+      } catch {
+        /* aborted or offline */
+      }
+    }, 180)
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [query])
+
+  useEffect(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (searchWrapRef.current && !searchWrapRef.current.contains(target)) {
+        setSuggestOpen(false)
+      }
+      if (notifRef.current && !notifRef.current.contains(target)) {
+        setNotifOpen(false)
+      }
+      if (accountRef.current && !accountRef.current.contains(target)) {
+        setAccountOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [])
+
+  const submitSearch = (q: string) => {
+    setSuggestOpen(false)
+    const trimmed = q.trim()
+    const params = new URLSearchParams()
+    if (trimmed) params.set('q', trimmed)
+    params.set('area', activeArea)
+    router.push(`/browse?${params.toString()}`)
+    onSearch?.()
+  }
+
+  const pickSuggestion = (id: string) => {
+    setSuggestOpen(false)
+    router.push(`/medicine/${id}`)
+  }
+
+  const openNotifications = () => {
+    const next = !notifOpen
+    setNotifOpen(next)
+    setAccountOpen(false)
+    if (next && unreadCount > 0) {
+      setUnreadCount(0)
+      fetch('/api/notifications', { method: 'POST' }).catch(() => {})
+    }
   }
 
   return (
-    <>
-      <header className="site-header">
-        <div className="wrap header-inner">
-          <button type="button" className="logo-btn" onClick={onHome} aria-label="MedSwift home">
+    <header className="site-header">
+      <div className="wrap header-inner">
+        <div className="header-left">
+          <Link
+            href="/"
+            className="logo-btn"
+            aria-label="MedSwift home"
+            onClick={(e) => {
+              if (onHome) {
+                e.preventDefault()
+                onHome()
+              }
+            }}
+          >
             <Logo />
-          </button>
+          </Link>
+          <div className="header-area">
+            <AreaSelect area={activeArea} onChange={handleArea} prefix="Delivering to:" />
+          </div>
+        </div>
 
-          <nav className="main-nav" aria-label="Primary">
-            <button type="button" className="nav-link" onClick={onSearch}>
-              Browse medicines
-            </button>
-            <button type="button" className="nav-link" onClick={onHow}>
-              How it works
-            </button>
-            <button type="button" className="nav-link" onClick={onPortal}>
-              For pharmacies
-            </button>
-          </nav>
-
-          <div className="header-actions">
-            {onAccount && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={onAccount}>
-                Account
+        <div className="header-search-wrap" ref={searchWrapRef}>
+          <form
+            className="header-search"
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (activeIndex >= 0 && suggestions[activeIndex]) {
+                pickSuggestion(suggestions[activeIndex].id)
+              } else {
+                submitSearch(query)
+              }
+            }}
+          >
+            <Icon name="search" size={17} className="header-search-icon" />
+            <label className="sr-only" htmlFor="header-medicine-search">
+              Search medicines, brands, or salts
+            </label>
+            <input
+              id="header-medicine-search"
+              type="search"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={suggestOpen && query.trim().length >= 2}
+              aria-controls={listboxId}
+              placeholder="Search medicines, brands, or salts..."
+              value={query}
+              autoComplete="off"
+              onFocus={() => setSuggestOpen(true)}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setSuggestOpen(true)
+              }}
+              onKeyDown={(event) => {
+                if (!suggestOpen || suggestions.length === 0) return
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault()
+                  setActiveIndex((prev) => (prev + 1) % suggestions.length)
+                } else if (event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1))
+                } else if (event.key === 'Escape') {
+                  setSuggestOpen(false)
+                }
+              }}
+            />
+            {query && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="Clear search"
+                onClick={() => {
+                  setQuery('')
+                  setSuggestions([])
+                }}
+              >
+                <Icon name="x" size={14} />
               </button>
             )}
-            <div className="header-area">
-              <AreaSelect area={area} onChange={onArea} />
-            </div>
-            <button type="button" className="btn btn-ghost btn-sm header-rx" onClick={onRx}>
-              <Icon name="upload" size={16} />
-              Upload Rx
-            </button>
-            <button
-              type="button"
-              className="cart-btn"
-              onClick={onCart}
-              aria-label={`Open basket, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`}
-            >
-              <Icon name="bag" size={20} />
-              {cartCount > 0 && (
-                <span key={cartCount} className="cart-badge">
-                  {cartCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              className="icon-btn menu-btn"
-              aria-label="Open menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen(true)}
-            >
-              <Icon name="menu" size={22} />
-            </button>
-          </div>
-        </div>
-      </header>
+          </form>
 
-      {menuOpen && (
-        <div className="mobile-menu" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="mobile-menu-head">
-            <Logo />
+          {suggestOpen && query.trim().length >= 2 && (
+            <div className="suggest-dropdown" id={listboxId} role="listbox" aria-label="Medicine suggestions">
+              {suggestions.length === 0 ? (
+                <button
+                  type="button"
+                  className="suggest-footer"
+                  onClick={() => submitSearch(query)}
+                >
+                  <span>Search live stock for &ldquo;{query.trim()}&rdquo;</span>
+                  <Icon name="arrow-right" size={14} />
+                </button>
+              ) : (
+                <>
+                  {suggestions.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={idx === activeIndex}
+                      className={`suggest-item${idx === activeIndex ? ' is-active' : ''}`}
+                      onClick={() => pickSuggestion(item.id)}
+                    >
+                      <span className="suggest-main">
+                        <strong>{item.name}</strong>
+                        <span>{item.brand} · {item.strength} · {item.form}</span>
+                      </span>
+                      <Icon name="arrow-right" size={14} />
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="suggest-footer"
+                    onClick={() => submitSearch(query)}
+                  >
+                    <span>View all offers for &ldquo;{query.trim()}&rdquo;</span>
+                    <Icon name="arrow-right" size={14} />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="header-actions">
+          <Link
+            href="/rx"
+            className="btn btn-ghost btn-sm header-rx"
+            onClick={(e) => {
+              if (onRx) {
+                e.preventDefault()
+                onRx()
+              }
+            }}
+          >
+            <Icon name="upload" size={16} />
+            <span>Upload Rx</span>
+          </Link>
+
+          <div className="header-popover-wrap" ref={notifRef}>
             <button
               type="button"
-              className="icon-btn"
-              aria-label="Close menu"
-              onClick={() => setMenuOpen(false)}
-              autoFocus
+              className="icon-btn header-bell"
+              aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+              aria-expanded={notifOpen}
+              onClick={openNotifications}
             >
-              <Icon name="x" size={22} />
+              <Icon name="bell" size={19} />
+              {unreadCount > 0 && <span className="bell-dot" />}
             </button>
+            {notifOpen && (
+              <div className="header-popover" role="region" aria-label="Notifications">
+                <div className="popover-head">
+                  <strong>Notifications</strong>
+                </div>
+                {notifications.length === 0 ? (
+                  <p className="popover-empty">
+                    {userEmail ? 'You are all caught up.' : 'Sign in to see order and prescription alerts.'}
+                  </p>
+                ) : (
+                  <ul className="popover-list">
+                    {notifications.map((n) => (
+                      <li key={n.id} className="popover-notif">
+                        <strong>{n.title}</strong>
+                        <span>{n.body}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
-          <nav className="mobile-menu-nav" aria-label="Mobile">
-            <button type="button" onClick={() => go(onSearch)}>
-              Browse medicines <Icon name="arrow-right" size={18} />
+
+          <div className="header-popover-wrap" ref={accountRef}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm header-account-btn"
+              aria-expanded={accountOpen}
+              onClick={() => {
+                setAccountOpen((v) => !v)
+                setNotifOpen(false)
+              }}
+            >
+              <Icon name="user" size={16} />
+              <span>{userEmail ? 'Account' : 'Sign in'}</span>
+              <Icon name="chevron-down" size={13} />
             </button>
-            <button type="button" onClick={() => go(onHow)}>
-              How it works <Icon name="arrow-right" size={18} />
-            </button>
-            <button type="button" onClick={() => go(onPortal)}>
-              For pharmacies <Icon name="arrow-right" size={18} />
-            </button>
-            <button type="button" onClick={() => go(onRx)}>
-              Upload prescription <Icon name="arrow-right" size={18} />
-            </button>
-          </nav>
-          <div className="mobile-menu-foot">
-            <span className="eyebrow">Delivering to</span>
-            <span className="mobile-area">{AREAS.find((item) => item.id === area)?.short}</span>
-            <p>Licensed pharmacies across Karachi.</p>
+            {accountOpen && (
+              <div className="header-popover header-popover--account" role="menu">
+                {userEmail ? (
+                  <>
+                    <div className="popover-user">{userEmail}</div>
+                    <Link
+                      href="/account"
+                      className="menu-item-btn"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountOpen(false)
+                        onAccount?.()
+                      }}
+                    >
+                      <Icon name="package" size={16} />
+                      <span>My orders &amp; Rx</span>
+                    </Link>
+                  </>
+                ) : (
+                  <Link
+                    href="/sign-in"
+                    className="menu-item-btn"
+                    role="menuitem"
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <Icon name="user" size={16} />
+                    <span>Sign in / Register</span>
+                  </Link>
+                )}
+                <Link
+                  href="/track"
+                  className="menu-item-btn"
+                  role="menuitem"
+                  onClick={() => setAccountOpen(false)}
+                >
+                  <Icon name="route" size={16} />
+                  <span>Track order</span>
+                </Link>
+                <div className="popover-divider" />
+                <ThemeToggle />
+                {userEmail && (
+                  <>
+                    <div className="popover-divider" />
+                    <Link
+                      href="/api/auth/signout"
+                      className="menu-item-btn"
+                      role="menuitem"
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <Icon name="power" size={16} />
+                      <span>Sign out</span>
+                    </Link>
+                  </>
+                )}
+              </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            className="cart-btn"
+            onClick={handleCart}
+            aria-label={`Open basket, ${activeCount} ${activeCount === 1 ? 'item' : 'items'}`}
+          >
+            <Icon name="bag" size={20} />
+            {activeCount > 0 && (
+              <span key={activeCount} className="cart-badge">
+                {activeCount}
+              </span>
+            )}
+          </button>
         </div>
-      )}
-    </>
+      </div>
+    </header>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile bottom navigation                                            */
+/* ------------------------------------------------------------------ */
+
+export function MobileBottomNav() {
+  const pathname = usePathname()
+  const tabs: { href: string; label: string; icon: IconName }[] = [
+    { href: '/', label: 'Home', icon: 'home' },
+    { href: '/browse', label: 'Browse', icon: 'search' },
+    { href: '/rx', label: 'Upload Rx', icon: 'upload' },
+    { href: '/account', label: 'Account', icon: 'user' },
+  ]
+
+  return (
+    <nav className="mobile-bottom-nav" aria-label="Customer navigation">
+      {tabs.map((tab) => {
+        const active =
+          tab.href === '/'
+            ? pathname === '/'
+            : pathname === tab.href || pathname.startsWith(`${tab.href}/`)
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            className={`mobile-nav-tab${active ? ' is-active' : ''}`}
+            aria-current={active ? 'page' : undefined}
+          >
+            <Icon name={tab.icon} size={20} />
+            <span>{tab.label}</span>
+          </Link>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -524,33 +892,42 @@ export function PortalHeader({
   userName: string
   initials: string
   notificationCount: number
-  onHome: () => void
-  onBell: () => void
+  onHome?: () => void
+  onBell?: () => void
 }) {
   return (
     <header className="portal-top">
       <div className="wrap portal-top-inner">
-        <button type="button" className="logo-btn" onClick={onHome} aria-label="Back to storefront">
+        <div className="portal-brand">
           <Logo />
-        </button>
-        <span className="role-chip">{role}</span>
-        <span className="portal-user-name">{userName}</span>
+          <span className="role-chip">{role}</span>
+          <span className="portal-user-name">{userName}</span>
+        </div>
         <div className="portal-actions">
-          <button
-            type="button"
-            className="icon-btn portal-bell"
-            aria-label={`Notifications, ${notificationCount} unread`}
-            onClick={onBell}
-          >
-            <Icon name="bell" size={19} />
-            {notificationCount > 0 && <span className="bell-dot" />}
-          </button>
+          {onBell && (
+            <button
+              type="button"
+              className="icon-btn portal-bell"
+              aria-label={`Notifications, ${notificationCount} unread`}
+              onClick={onBell}
+            >
+              <Icon name="bell" size={19} />
+              {notificationCount > 0 && <span className="bell-dot" />}
+            </button>
+          )}
+          <ThemeToggle compact />
           <span className="portal-avatar" aria-hidden="true">
             {initials}
           </span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onHome}>
-            Storefront
-          </button>
+          {onHome ? (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onHome}>
+              Sign out
+            </button>
+          ) : (
+            <Link href="/api/auth/signout" className="btn btn-ghost btn-sm">
+              Sign out
+            </Link>
+          )}
         </div>
       </div>
     </header>
@@ -558,47 +935,46 @@ export function PortalHeader({
 }
 
 /* ------------------------------------------------------------------ */
-/* Footer                                                              */
+/* Customer Footer (no portal or #how marketing clutter)               */
 /* ------------------------------------------------------------------ */
 
 export function Footer({
   onSearch,
   onRx,
-  onHow,
-  onPortal,
-  onRider,
-  onAdmin,
 }: {
-  onSearch: () => void
-  onRx: () => void
-  onHow: () => void
-  onPortal: () => void
-  onRider: () => void
-  onAdmin: () => void
+  onSearch?: () => void
+  onRx?: () => void
+  onHow?: () => void
+  onPortal?: () => void
+  onRider?: () => void
+  onAdmin?: () => void
 }) {
   return (
     <footer className="site-footer">
       <div className="wrap">
-        <div className="footer-grid">
+        <div className="footer-grid footer-grid--customer">
           <div className="footer-brand">
             <Logo inverse />
             <p>
               Genuine medicine from licensed neighbourhood pharmacies, delivered
-              to your door.
+              to your door across Karachi.
             </p>
-            <span className="footer-note">Karachi pilot network</span>
+            <span className="footer-note">Verified pharmacy network</span>
           </div>
           <div className="footer-col">
             <h3>Shop</h3>
-            <button type="button" onClick={onSearch}>Browse medicines</button>
-            <button type="button" onClick={onRx}>Upload prescription</button>
-            <button type="button" onClick={onHow}>How MedSwift works</button>
-          </div>
-          <div className="footer-col">
-            <h3>Network</h3>
-            <button type="button" onClick={onPortal}>Pharmacy portal</button>
-            <button type="button" onClick={onRider}>Rider portal</button>
-            <button type="button" onClick={onAdmin}>Admin console</button>
+            {onSearch ? (
+              <button type="button" onClick={onSearch}>Browse medicines</button>
+            ) : (
+              <Link href="/browse">Browse medicines</Link>
+            )}
+            {onRx ? (
+              <button type="button" onClick={onRx}>Upload prescription</button>
+            ) : (
+              <Link href="/rx">Upload prescription</Link>
+            )}
+            <Link href="/track">Track an order</Link>
+            <Link href="/account">My account</Link>
           </div>
           <div className="footer-col">
             <h3>Contact</h3>
@@ -608,282 +984,363 @@ export function Footer({
           </div>
         </div>
         <div className="footer-bottom">
-          <span>© 2026 MedSwift Pvt Ltd. A pilot network in Karachi.</span>
-          <span>MedSwift pilot network · Karachi</span>
+          <span>© 2026 MedSwift Pvt Ltd.</span>
+          <span>Karachi pharmacy delivery network</span>
         </div>
       </div>
     </footer>
   )
 }
 
-/* Prototype demo dock removed; production has no role switcher. */
 /* ------------------------------------------------------------------ */
-/* Prescription upload                                                 */
+/* Global Slide-Over Cart Drawer (Online Payment Checkout Prep)        */
 /* ------------------------------------------------------------------ */
 
-export function RxModal({
-  fileName,
-  onFile,
-  onClose,
-}: {
-  fileName: string | null
-  onFile: (name: string) => void
-  onClose: () => void
-}) {
+export function StorefrontCartDrawer() {
+  const router = useRouter()
+  const cart = useCart()
+  const [promoInput, setPromoInput] = useState('')
+  const [step, setStep] = useState<'basket' | 'checkout'>('basket')
+  const [onlineMethod, setOnlineMethod] = useState<'card' | 'wallet'>('card')
+
+  if (!cart.cartOpen) return null
+
+  const requiresRx = cart.items.some((item) => item.rx)
+
+  const close = () => {
+    setStep('basket')
+    cart.closeCart()
+  }
+
+  const handlePromoSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const ok = await cart.applyPromo(promoInput)
+    if (ok) setPromoInput('')
+  }
+
   return (
     <Modal
-      title="Upload a prescription"
-      description="A licensed pharmacist checks it against live stock before anything is dispensed."
-      onClose={onClose}
-      footer={
-        <button type="button" className="btn btn-primary" onClick={onClose}>
-          Done
-        </button>
+      title={step === 'basket' ? 'Your basket' : 'Online Payment Checkout'}
+      description={
+        cart.pharmacyName
+          ? `One pharmacy · ${cart.pharmacyName}`
+          : 'Live stock from verified pharmacies near you'
       }
-    >
-      <label className="dropzone">
-        <input
-          type="file"
-          className="sr-only"
-          accept="image/*,.pdf"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (file) onFile(file.name)
-          }}
-        />
-        <span className="dropzone-icon">
-          <Icon name="upload" size={22} />
-        </span>
-        <strong>{fileName ?? 'Choose a photo or PDF'}</strong>
-        <span className="dropzone-hint">
-          {fileName ? 'File received — you can replace it any time.' : 'JPG, PNG or PDF · up to 10 MB'}
-        </span>
-        <span className="btn btn-ghost btn-sm">
-          {fileName ? 'Replace file' : 'Browse files'}
-        </span>
-      </label>
-      {fileName && (
-        <div className="rx-received">
-          <span className="rx-received-icon"><Icon name="check" size={15} /></span>
-          <div>
-            <strong>Prescription received</strong>
-            <p>We will confirm the medicine and price in about 10 minutes.</p>
-          </div>
-        </div>
-      )}
-      <ul className="modal-points">
-        <li><Icon name="shield" size={16} /> Reviewed by a registered pharmacist</li>
-        <li><Icon name="store" size={16} /> Shared only with the fulfilling pharmacy</li>
-        <li><Icon name="cash" size={16} /> Nothing is charged until you approve</li>
-      </ul>
-    </Modal>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* Cart drawer                                                         */
-/* ------------------------------------------------------------------ */
-
-export interface CartDetail {
-  medicine: Medicine
-  pharmacy: Pharmacy
-  price: number
-  qty: number
-}
-
-const paymentOptions: {
-  id: PaymentMethod
-  label: string
-  hint: string
-  icon: IconName
-}[] = [
-  { id: 'cod', label: 'Cash on delivery', hint: 'Pay the rider at your door', icon: 'cash' },
-  { id: 'card', label: 'Debit / credit card', hint: 'Visa, Mastercard', icon: 'card' },
-  { id: 'wallet', label: 'Mobile wallet', hint: 'JazzCash or Easypaisa', icon: 'wallet' },
-]
-
-export function CartDrawer({
-  lines,
-  area,
-  rxFile,
-  onArea,
-  onClose,
-  onQty,
-  onRemove,
-  onSearch,
-  onRx,
-  onPlace,
-}: {
-  lines: CartDetail[]
-  area: AreaId
-  rxFile: string | null
-  onArea: (area: AreaId) => void
-  onClose: () => void
-  onQty: (medicineId: string, delta: number) => void
-  onRemove: (medicineId: string) => void
-  onSearch: () => void
-  onRx: () => void
-  onPlace: (payment: PaymentMethod) => void
-}) {
-  const [payment, setPayment] = useState<PaymentMethod>('cod')
-  const pharmacy = lines[0]?.pharmacy
-  const subtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0)
-  const fee = subtotal >= freeDeliveryOver ? 0 : deliveryFee
-  const total = subtotal + fee
-  const requiresRx = lines.some((line) => line.medicine.rx)
-  const canPlace = lines.length > 0 && (!requiresRx || Boolean(rxFile))
-
-  return (
-    <Modal
-      title="Your basket"
-      description={pharmacy ? `One pharmacy · ${pharmacy.name}` : 'Live stock near you'}
-      onClose={onClose}
+      onClose={close}
       side
       footer={
-        lines.length > 0 ? (
+        cart.items.length > 0 ? (
           <div className="cart-footer">
             <div className="cart-total-row">
               <span>Total</span>
-              <strong>{formatPKR(total)}</strong>
+              <strong className="tabular-nums">{formatPKR(cart.total)}</strong>
             </div>
             <span className="cart-fee-note">
-              {fee === 0 ? 'Delivery is free on this order.' : `Includes ${formatPKR(fee)} delivery.`}
+              {cart.fee === 0
+                ? 'Delivery is free on this order.'
+                : `Includes ${formatPKR(cart.fee)} delivery (free over ${formatPKR(freeDeliveryOver)}).`}
             </span>
-            <button
-              type="button"
-              className="btn btn-primary btn-block"
-              disabled={!canPlace}
-              onClick={() => onPlace(payment)}
-            >
-              Place order · {formatPKR(total)}
-            </button>
-            {!canPlace && (
-              <span className="cart-blocked">Upload the prescription above to continue.</span>
+            {step === 'basket' ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                onClick={() => setStep('checkout')}
+              >
+                Proceed to Checkout
+                <Icon name="arrow-right" size={16} />
+              </button>
+            ) : (
+              <div className="cart-checkout-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setStep('basket')}
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ flex: 1 }}
+                  onClick={() => {
+                    close()
+                    router.push(`/checkout?method=${onlineMethod}`)
+                  }}
+                >
+                  Continue to Online Payment
+                  <Icon name="arrow-right" size={16} />
+                </button>
+              </div>
             )}
           </div>
         ) : undefined
       }
     >
-      {lines.length === 0 ? (
+      {cart.items.length === 0 ? (
         <div className="cart-empty">
-          <span className="cart-empty-icon"><Icon name="bag" size={26} /></span>
+          <span className="cart-empty-icon">
+            <Icon name="bag" size={26} />
+          </span>
           <h3>Your basket is empty</h3>
-          <p>Search a medicine to see which nearby pharmacies have it in stock.</p>
-          <button type="button" className="btn btn-ink" onClick={onSearch}>
-            Search medicine
+          <p>Search a medicine to see which nearby verified pharmacies have it in stock.</p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              close()
+              router.push('/browse')
+            }}
+          >
+            Browse medicines
           </button>
         </div>
-      ) : (
+      ) : step === 'basket' ? (
         <div className="cart-content">
           <div className="cart-lines">
-            {lines.map((line) => (
-              <div className="cart-line" key={line.medicine.id}>
-                <PackTile medicine={line.medicine} size="sm" />
-                <div className="cart-line-info">
-                  <strong>{line.medicine.name}</strong>
-                  <span>{line.medicine.pack} · {formatPKR(line.price)}</span>
-                  {line.medicine.rx && <Badge tone="rx">Rx</Badge>}
-                </div>
-                <div className="cart-line-side">
-                  <div className="qty">
+            {cart.items.map((item) => {
+              const medMeta = MEDICINES.find((m) => m.id === item.medicineId)
+              return (
+                <div className="cart-line" key={item.medicineId}>
+                  <PackTile
+                    medicine={{
+                      name: item.name,
+                      brand: item.brand ?? medMeta?.brand ?? 'Rx',
+                      strength: item.strength ?? medMeta?.strength ?? '',
+                      form: item.form ?? medMeta?.form ?? 'Tablet',
+                      tone: item.tone ?? medMeta?.tone ?? 'blue',
+                    }}
+                    size="sm"
+                  />
+                  <div className="cart-line-info">
+                    <strong>{item.name}</strong>
+                    <span className="tabular-nums">
+                      {item.pack ?? medMeta?.pack ?? 'Pack'} · {formatPKR(item.price)}
+                    </span>
+                    {item.rx && <Badge tone="rx">Rx Required</Badge>}
+                  </div>
+                  <div className="cart-line-side">
+                    <div className="qty">
+                      <button
+                        type="button"
+                        aria-label={`Remove one ${item.name}`}
+                        onClick={() => cart.updateQty(item.medicineId, item.qty - 1)}
+                      >
+                        <Icon name="minus" size={14} />
+                      </button>
+                      <span className="tabular-nums" aria-label={`Quantity ${item.qty}`}>
+                        {item.qty}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Add one ${item.name}`}
+                        disabled={item.qty >= item.maxQty}
+                        onClick={() => cart.updateQty(item.medicineId, item.qty + 1)}
+                      >
+                        <Icon name="plus" size={14} />
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      aria-label={`Remove one ${line.medicine.name}`}
-                      onClick={() => onQty(line.medicine.id, -1)}
+                      className="cart-remove"
+                      onClick={() => cart.remove(item.medicineId)}
                     >
-                      <Icon name="minus" size={14} />
-                    </button>
-                    <span aria-label={`Quantity ${line.qty}`}>{line.qty}</span>
-                    <button
-                      type="button"
-                      aria-label={`Add one ${line.medicine.name}`}
-                      onClick={() => onQty(line.medicine.id, 1)}
-                    >
-                      <Icon name="plus" size={14} />
+                      Remove
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    className="cart-remove"
-                    onClick={() => onRemove(line.medicine.id)}
-                  >
-                    Remove
-                  </button>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
 
           {requiresRx && (
-            <div className={`rx-required${rxFile ? ' is-done' : ''}`}>
+            <div className="rx-required">
               <span className="rx-required-icon">
-                <Icon name={rxFile ? 'check' : 'upload'} size={17} />
+                <Icon name="upload" size={17} />
               </span>
               <div>
-                <strong>{rxFile ? 'Prescription attached' : 'Prescription needed'}</strong>
-                <p>
-                  {rxFile
-                    ? rxFile
-                    : 'One or more medicines require a valid prescription.'}
-                </p>
+                <strong>Prescription required</strong>
+                <p>Upload your prescription so a pharmacist can verify before dispensing.</p>
               </div>
-              {!rxFile && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={onRx}>
-                  Upload
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  close()
+                  router.push('/rx')
+                }}
+              >
+                Upload Rx
+              </button>
             </div>
           )}
 
           <div className="cart-section">
-            <h3>Delivery address</h3>
-            <div className="cart-address">
-              <Icon name="pin" size={17} />
-              <div>
-                <strong>{AREAS.find((item) => item.id === area)?.label}</strong>
-                <span>Rider will call when nearby · demo address</span>
+            <h3>Promo code</h3>
+            {cart.promoCode ? (
+              <div className="promo-applied">
+                <span>
+                  <Badge tone="ok">{cart.promoCode}</Badge>
+                  <span className="tabular-nums"> -{formatPKR(cart.discount)}</span>
+                </span>
+                <button type="button" className="cart-remove" onClick={cart.clearPromo}>
+                  Remove
+                </button>
               </div>
-              <AreaSelect area={area} onChange={onArea} />
-            </div>
-          </div>
-
-          <div className="cart-section">
-            <h3>Payment</h3>
-            <div className="pay-options">
-              {paymentOptions.map((option) => (
-                <label
-                  key={option.id}
-                  className={`pay-option${payment === option.id ? ' is-active' : ''}`}
-                >
-                  <input
-                    type="radio"
-                    name="payment"
-                    value={option.id}
-                    checked={payment === option.id}
-                    onChange={() => setPayment(option.id)}
-                  />
-                  <Icon name={option.icon} size={19} />
-                  <span>
-                    <strong>{option.label}</strong>
-                    <small>{option.hint}</small>
-                  </span>
-                  <span className="pay-radio" aria-hidden="true" />
+            ) : (
+              <form className="promo-form" onSubmit={handlePromoSubmit}>
+                <label className="sr-only" htmlFor="drawer-promo-code">
+                  Promo code
                 </label>
-              ))}
-            </div>
-            {payment !== 'cod' && (
-              <p className="pay-note">Demo checkout — no payment is taken.</p>
+                <input
+                  id="drawer-promo-code"
+                  type="text"
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value)}
+                  placeholder="Enter promo code"
+                />
+                <button
+                  type="submit"
+                  className="btn btn-ghost btn-sm"
+                  disabled={cart.promoLoading}
+                >
+                  {cart.promoLoading ? 'Checking…' : 'Apply'}
+                </button>
+              </form>
+            )}
+            {cart.promoError && (
+              <p className="promo-error" role="alert">
+                {cart.promoError}
+              </p>
             )}
           </div>
 
+          <div className="cart-section">
+            <h3>Delivery area</h3>
+            <div className="cart-address">
+              <Icon name="pin" size={17} />
+              <div>
+                <strong>{AREAS.find((item) => item.id === cart.area)?.label}</strong>
+                <span>Selected storefront delivery zone</span>
+              </div>
+              <AreaSelect area={cart.area} onChange={cart.setArea} />
+            </div>
+          </div>
+
           <div className="cart-summary">
-            <div><span>Items</span><span>{formatPKR(subtotal)}</span></div>
-            <div><span>Delivery</span><span>{fee === 0 ? 'Free' : formatPKR(fee)}</span></div>
-            <div className="cart-summary-total"><span>Total</span><strong>{formatPKR(total)}</strong></div>
+            <div>
+              <span>Subtotal</span>
+              <span className="tabular-nums">{formatPKR(cart.subtotal)}</span>
+            </div>
+            <div>
+              <span>Delivery</span>
+              <span className="tabular-nums">{cart.fee === 0 ? 'Free' : formatPKR(cart.fee)}</span>
+            </div>
+            {cart.discount > 0 && (
+              <div>
+                <span>Promo ({cart.promoCode})</span>
+                <span className="tabular-nums">-{formatPKR(cart.discount)}</span>
+              </div>
+            )}
+            <div className="cart-summary-total">
+              <span>Total</span>
+              <strong className="tabular-nums">{formatPKR(cart.total)}</strong>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="cart-content">
+          <div className="cart-section">
+            <h3>Payment method</h3>
+            <p className="pay-note" style={{ marginTop: 0, marginBottom: 10 }}>
+              Cash on Delivery is disabled. Prepare your order for Online Payment.
+            </p>
+            <div className="pay-options">
+              <label className={`pay-option${onlineMethod === 'card' ? ' is-active' : ''}`}>
+                <input
+                  type="radio"
+                  name="online-payment"
+                  value="card"
+                  checked={onlineMethod === 'card'}
+                  onChange={() => setOnlineMethod('card')}
+                />
+                <Icon name="card" size={19} />
+                <span>
+                  <strong>Debit / Credit Card</strong>
+                  <small>Visa, Mastercard — Online Payment</small>
+                </span>
+                <span className="pay-radio" aria-hidden="true" />
+              </label>
+              <label className={`pay-option${onlineMethod === 'wallet' ? ' is-active' : ''}`}>
+                <input
+                  type="radio"
+                  name="online-payment"
+                  value="wallet"
+                  checked={onlineMethod === 'wallet'}
+                  onChange={() => setOnlineMethod('wallet')}
+                />
+                <Icon name="wallet" size={19} />
+                <span>
+                  <strong>Mobile Wallet</strong>
+                  <small>JazzCash or Easypaisa — Online Payment</small>
+                </span>
+                <span className="pay-radio" aria-hidden="true" />
+              </label>
+            </div>
+          </div>
+
+          <div className="cart-summary">
+            <div>
+              <span>Pharmacy</span>
+              <strong>{cart.pharmacyName}</strong>
+            </div>
+            <div>
+              <span>Delivering to</span>
+              <span>{AREAS.find((a) => a.id === cart.area)?.short}</span>
+            </div>
+            <div>
+              <span>Items ({cart.count})</span>
+              <span className="tabular-nums">{formatPKR(cart.subtotal)}</span>
+            </div>
+            <div>
+              <span>Delivery</span>
+              <span className="tabular-nums">{cart.fee === 0 ? 'Free' : formatPKR(cart.fee)}</span>
+            </div>
+            {cart.discount > 0 && (
+              <div>
+                <span>Promo ({cart.promoCode})</span>
+                <span className="tabular-nums">-{formatPKR(cart.discount)}</span>
+              </div>
+            )}
+            <div className="cart-summary-total">
+              <span>Total due online</span>
+              <strong className="tabular-nums">{formatPKR(cart.total)}</strong>
+            </div>
           </div>
         </div>
       )}
     </Modal>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Storefront Shell                                                    */
+/* ------------------------------------------------------------------ */
+
+export function StorefrontShell({
+  children,
+  initialQuery,
+}: {
+  children: ReactNode
+  initialQuery?: string
+}) {
+  return (
+    <div className="app app--storefront">
+      <SiteHeader initialQuery={initialQuery} />
+      <main className="page">{children}</main>
+      <Footer />
+      <MobileBottomNav />
+      <StorefrontCartDrawer />
+    </div>
   )
 }
 
@@ -891,7 +1348,7 @@ export function CartDrawer({
 /* Shared bits                                                         */
 /* ------------------------------------------------------------------ */
 
-export function Verified({ children = 'Licensed' }: { children?: ReactNode }) {
+export function Verified({ children = 'Verified' }: { children?: ReactNode }) {
   return (
     <span className="verified">
       <Icon name="verified" size={14} />

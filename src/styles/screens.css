@@ -1085,3 +1085,147 @@
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------- */
+/* Medicine detail + Cart / Checkout grids                          */
+/* ---------------------------------------------------------------- */
+
+.med-detail-page {
+  padding: 28px 0 72px;
+}
+
+.med-detail-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  margin-bottom: 20px;
+}
+
+.med-detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.med-detail-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.med-detail-sub {
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+.med-detail-desc {
+  font-size: 0.9063rem;
+  color: var(--ink-2);
+  line-height: 1.6;
+  max-width: 64ch;
+}
+
+.med-rx-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  margin-top: 4px;
+}
+
+.med-rx-rule.is-rx {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.med-specs-panel,
+.med-offers-panel {
+  margin-bottom: 20px;
+}
+
+.med-section-title {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 14px;
+}
+
+.med-specs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px 20px;
+  margin: 0;
+}
+
+.med-specs-grid dt {
+  font-size: 0.7188rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-2);
+}
+
+.med-specs-grid dd {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.compare-pharmacy,
+.compare-eta,
+.compare-stock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.compare-pharmacy-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-pharmacy span,
+.compare-eta span,
+.compare-stock > span:last-child {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.compare-action {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cart-page-grid,
+.checkout-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 20px;
+}
+
+@media (max-width: 820px) {
+  .cart-page-grid,
+  .checkout-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .med-detail-hero {
+    grid-template-columns: 1fr;
+    padding: 18px;
+  }
+}

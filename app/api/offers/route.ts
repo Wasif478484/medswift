@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams
   const area = AREAS.find((item) => item.id === params.get('area'))?.id ?? 'gulshan'
   const category = CATEGORIES.find((item) => item.name === params.get('category'))?.name
+  const pharmacyId = params.get('pharmacy')?.trim() || undefined
   const sort = (OFFER_SORTS.find((item) => item === params.get('sort')) ?? 'best') as SortMode
   const limit = parseCount(params.get('limit'))
   const offset = parseCount(params.get('offset'))
@@ -26,6 +27,7 @@ export async function GET(request: Request) {
     query: params.get('q') ?? '',
     area,
     category,
+    pharmacyId,
     sort,
     limit,
     offset,

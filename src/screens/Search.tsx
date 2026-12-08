@@ -1,3 +1,6 @@
+'use client'
+
+import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import {
   AREAS,
@@ -16,6 +19,7 @@ import {
   Verified,
 } from '../components'
 import { Icon } from '../icons'
+import { useCart } from '../../app/providers'
 
 type RxFilter = 'all' | 'otc' | 'rx'
 
@@ -71,7 +75,7 @@ function FilterPanel({
       <div className="filter-block">
         <div className="filter-label">
           <strong>Distance</strong>
-          <span>{maxKm} km</span>
+          <span className="tabular-nums">{maxKm} km</span>
         </div>
         <input
           type="range"
@@ -162,6 +166,7 @@ export function Search({
   onCart: () => void
   onResetScope: () => void
 }) {
+  const cart = useCart()
   const [openNow, setOpenNow] = useState(true)
   const [maxKm, setMaxKm] = useState(6)
   const [minRating, setMinRating] = useState(0)
@@ -238,7 +243,7 @@ export function Search({
           <div className="search-head-copy">
             <span className="eyebrow">Live stock · {AREAS.find((item) => item.id === area)?.short}</span>
             <h1 className="display">{scopeLabel}</h1>
-            <p className="section-lead">
+            <p className="section-lead tabular-nums">
               {offers.length > 0
                 ? `${offers.length} ${offers.length === 1 ? 'offer' : 'offers'} from ${new Set(offers.map((offer) => offer.pharmacy.id)).size} ${new Set(offers.map((offer) => offer.pharmacy.id)).size === 1 ? 'pharmacy' : 'pharmacies'} nearby.`
                 : 'No live offers match these filters right now.'}
@@ -259,7 +264,7 @@ export function Search({
             id="search-page-input"
             value={query}
             onChange={(event) => onQuery(event.target.value)}
-            placeholder="Search medicine, brand, salt or category"
+            placeholder="Filter results by medicine, brand, salt or category"
             autoComplete="off"
           />
           {query && (
@@ -310,7 +315,7 @@ export function Search({
               onClick={() => setFiltersOpen((open) => !open)}
             >
               <span><Icon name="sliders" size={17} /> Filters</span>
-              <span className="filters-toggle-count">{activeFilters}</span>
+              <span className="filters-toggle-count tabular-nums">{activeFilters}</span>
               <Icon name="chevron-down" size={15} className="filters-chevron" />
             </button>
             <FilterPanel
@@ -329,7 +334,7 @@ export function Search({
 
           <div className="results">
             <div className="results-toolbar">
-              <span>
+              <span className="tabular-nums">
                 <strong>{offers.length}</strong> live {offers.length === 1 ? 'offer' : 'offers'}
               </span>
               <label className="sort-select">
@@ -370,19 +375,26 @@ export function Search({
                 {offers.map((offer) => {
                   const status = stockStatus(offer.qty)
                   const closed = !offer.pharmacy.open
+                  const inCartQty = cart.qtyFor(offer.medicine.id, offer.pharmacy.id)
                   return (
                     <article
                       className={`offer${closed ? ' offer--closed' : ''}`}
                       key={`${offer.medicine.id}-${offer.pharmacy.id}`}
                     >
-                      <div className="offer-pack">
+                      <Link href={`/medicine/${offer.medicine.id}`} className="offer-pack">
                         <PackTile medicine={offer.medicine} size="lg" />
                         {offer.medicine.rx && <span className="rx-flag">Rx</span>}
-                      </div>
+                      </Link>
                       <div className="offer-main">
                         <div className="offer-title-row">
-                          <h2>{offer.medicine.name}</h2>
-                          {offer.medicine.rx && <Badge tone="rx">Prescription</Badge>}
+                          <h2>
+                            <Link href={`/medicine/${offer.medicine.id}`}>
+                              {offer.medicine.name}
+                            </Link>
+                          </h2>
+                          <Badge tone={offer.medicine.rx ? 'rx' : 'ok'}>
+                            {offer.medicine.rx ? 'Rx Required' : 'OTC'}
+                          </Badge>
                         </div>
                         <p className="offer-salt">
                           {offer.medicine.salt} · {offer.medicine.form} · {offer.medicine.pack}
@@ -395,7 +407,7 @@ export function Search({
                         </div>
                         <div className="offer-meta">
                           <Stars rating={offer.pharmacy.rating} compact />
-                          <span>{offer.distanceKm.toFixed(1)} km</span>
+                          <span className="tabular-nums">{offer.distanceKm.toFixed(1)} km</span>
                           <span><Icon name="clock" size={14} /> <Eta km={offer.distanceKm} /></span>
                           {closed ? (
                             <Badge tone="neutral">{offer.pharmacy.hours}</Badge>
@@ -405,20 +417,41 @@ export function Search({
                         </div>
                       </div>
                       <div className="offer-buy">
-                        <strong className="offer-price">{formatPKR(offer.price)}</strong>
+                        <strong className="offer-price tabular-nums">{formatPKR(offer.price)}</strong>
                         <span className={`stock-badge stock-badge--${status.tone}`}>
                           <span className="live-dot" aria-hidden="true" />
                           {status.label}
                         </span>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm offer-add"
-                          disabled={closed || offer.qty === 0}
-                          onClick={() => onAdd(offer.medicine.id, offer.pharmacy.id)}
-                        >
-                          {closed ? 'Closed' : 'Add'}
-                          {!closed && <Icon name="plus" size={15} />}
-                        </button>
+                        {inCartQty > 0 ? (
+                          <div className="qty">
+                            <button
+                              type="button"
+                              aria-label={`Decrease ${offer.medicine.name}`}
+                              onClick={() => cart.updateQty(offer.medicine.id, inCartQty - 1)}
+                            >
+                              <Icon name="minus" size={14} />
+                            </button>
+                            <span className="tabular-nums">{inCartQty}</span>
+                            <button
+                              type="button"
+                              aria-label={`Increase ${offer.medicine.name}`}
+                              disabled={inCartQty >= offer.qty}
+                              onClick={() => cart.updateQty(offer.medicine.id, inCartQty + 1)}
+                            >
+                              <Icon name="plus" size={14} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm offer-add"
+                            disabled={closed || offer.qty === 0}
+                            onClick={() => onAdd(offer.medicine.id, offer.pharmacy.id)}
+                          >
+                            {closed ? 'Closed' : 'Add'}
+                            {!closed && <Icon name="plus" size={15} />}
+                          </button>
+                        )}
                       </div>
                     </article>
                   )
@@ -426,7 +459,7 @@ export function Search({
               </div>
             )}
 
-            <p className="results-foot">
+            <p className="results-foot tabular-nums">
               Delivery from {formatPKR(49)} · Free over {formatPKR(1500)} · Stock updated by pharmacies
             </p>
           </div>

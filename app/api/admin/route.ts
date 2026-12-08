@@ -2,10 +2,12 @@ import { NextResponse } from 'next/server'
 import { getDb } from '../../../src/db/client'
 import {
   addStaff,
-  approveVerification,
+  approvePharmacyVerification,
+  approveRiderApplication,
   listAllVerifications,
   listFlags,
   listStaff,
+  rejectRiderApplication,
   removeStaff,
   requestChanges,
   resolveFlag,
@@ -51,7 +53,25 @@ export async function POST(request: Request) {
       metadata: { pharmacyId },
     })
   }
-  if (body.type === 'approve') await approveVerification(db, String(body.id))
+  if (body.type === 'approve') {
+    const id = String(body.id ?? '').trim()
+    if (!id) return NextResponse.json({ error: 'Verification id required' }, { status: 400 })
+    if (!identity.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    await approvePharmacyVerification(db, id, identity.email)
+  }
+  if (body.type === 'approveRider') {
+    const id = String(body.id ?? '').trim()
+    if (!id) return NextResponse.json({ error: 'Application id required' }, { status: 400 })
+    if (!identity.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    await approveRiderApplication(db, id, identity.email)
+  }
+  if (body.type === 'rejectRider') {
+    const id = String(body.id ?? '').trim()
+    if (!id) return NextResponse.json({ error: 'Application id required' }, { status: 400 })
+    if (!identity.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : undefined
+    await rejectRiderApplication(db, id, identity.email, reason)
+  }
   if (body.type === 'changes') await requestChanges(db, String(body.id))
   if (body.type === 'resolve') await resolveFlag(db, String(body.id))
   if (body.type === 'addStaff') {

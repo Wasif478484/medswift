@@ -6,6 +6,7 @@ import { getOrder } from '../../src/db/orders'
 import { listCustomerPrescriptions } from '../../src/db/prescriptions'
 import { getOffers } from '../../src/db/queries'
 import { ORDER_STATES, formatPKR } from '../../src/data'
+import { StorefrontShell } from '../../src/components'
 import RxConvert from './RxConvert'
 
 export const dynamic = 'force-dynamic'
@@ -14,16 +15,16 @@ export default async function AccountPage() {
   const session = await auth()
   if (!session?.user?.email) {
     return (
-      <main className="page">
+      <StorefrontShell>
         <section className="system-page">
           <div className="wrap">
             <span className="eyebrow">Account</span>
             <h1 className="display">Sign in to see your orders</h1>
-            <p className="section-lead">Use your email to get a magic link. No password needed.</p>
+            <p className="section-lead">Use Google or your email to get a magic link. No password needed.</p>
             <Link href="/sign-in" className="btn btn-primary" style={{ marginTop: 20, display: 'inline-flex' }}>Sign in</Link>
           </div>
         </section>
-      </main>
+      </StorefrontShell>
     )
   }
 
@@ -37,7 +38,7 @@ export default async function AccountPage() {
   const offers = offerRows.filter((o) => o.qty > 0)
 
   return (
-    <main className="page">
+    <StorefrontShell>
       <section className="system-page">
         <div className="wrap">
           <span className="eyebrow">Account</span>
@@ -54,7 +55,7 @@ export default async function AccountPage() {
                     <span>{ORDER_STATES[order!.status]}{order!.rerouted ? ' · re-routed' : ''}</span>
                   </div>
                   <div className="portal-order-actions">
-                    <strong className="order-number">{formatPKR(order!.total)}</strong>
+                    <strong className="order-number tabular-nums">{formatPKR(order!.total)}</strong>
                     <span className="text-link">Track</span>
                   </div>
                 </Link>
@@ -71,8 +72,8 @@ export default async function AccountPage() {
                   <li key={p.id} className="portal-order">
                     <div>
                       <strong>{p.fileName}</strong>
-                      <span className="order-number" style={{ fontVariantNumeric: 'tabular-nums' }}>{p.status}</span>
-                      <span>uploaded <span className="order-number" style={{ fontVariantNumeric: 'tabular-nums' }}>{new Date(p.uploadedAt).toLocaleString()}</span></span>
+                      <span className="order-number tabular-nums">{p.status}</span>
+                      <span>uploaded <span className="order-number tabular-nums">{new Date(p.uploadedAt).toLocaleString()}</span></span>
                       {p.notes ? <span>Notes: {p.notes}</span> : null}
                       {p.alternatives ? <span>Alternatives: {p.alternatives}</span> : null}
                       {p.orderId ? <span>Order <Link href={`/track?id=${p.orderId}`} className="text-link order-number">#{p.orderId}</Link></span> : null}
@@ -87,6 +88,6 @@ export default async function AccountPage() {
           </section>
         </div>
       </section>
-    </main>
+    </StorefrontShell>
   )
 }

@@ -2,7 +2,7 @@ import { and, asc, eq, gt, ilike, or } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { AREAS, CATEGORIES, etaFor, sortOffers } from '../data'
 import type { AreaId, Category, Form, Medicine, Offer, Pharmacy, SortMode } from '../data'
-import { medicines, pharmacies, stockEntries } from './schema'
+import { medicines, pharmacies, searchMisses, stockEntries } from './schema'
 import type { Db } from './types'
 
 export const OFFER_SORTS = ['best', 'cheapest', 'fastest', 'nearest'] as const
@@ -13,9 +13,11 @@ export interface GetOffersParams {
   query?: string
   area: AreaId
   category?: Category | null
+  pharmacyId?: string | null
   sort?: SortMode
   limit?: number
   offset?: number
+  logMiss?: boolean
 }
 
 export interface MedicineSuggestion {
@@ -26,6 +28,15 @@ export interface MedicineSuggestion {
   form: Form
 }
 
+export interface MedicineDetail {
+  medicine: Medicine & {
+    manufacturer: string | null
+    description: string | null
+    storageInstructions: string | null
+  }
+  offers: Offer[]
+}
+
 // User input is literal; % and _ are LIKE operators and \ is their escape in Postgres.
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&')
 
@@ -34,11 +45,59 @@ const boundedInt = (value: number | undefined, fallback: number, min: number, ma
     ? fallback
     : Math.min(Math.max(Math.trunc(value), min), max)
 
+function mapOfferRow(
+  row: {
+    medicines: typeof medicines.$inferSelect
+    pharmacies: typeof pharmacies.$inferSelect
+    stock_entries: typeof stockEntries.$inferSelect
+  },
+  area: AreaId,
+): Offer {
+  const medicine: Medicine = {
+    id: row.medicines.id,
+    name: row.medicines.name,
+    brand: row.medicines.brand,
+    salt: row.medicines.salt,
+    strength: row.medicines.strength,
+    form: row.medicines.form as Medicine['form'],
+    pack: row.medicines.pack,
+    category: row.medicines.category as Category,
+    rx: row.medicines.rx,
+    tone: row.medicines.tone as Medicine['tone'],
+  }
+  const pharmacy: Pharmacy = {
+    id: row.pharmacies.id,
+    name: row.pharmacies.name,
+    monogram: row.pharmacies.monogram,
+    area: row.pharmacies.area,
+    address: row.pharmacies.address,
+    rating: row.pharmacies.rating,
+    reviews: row.pharmacies.reviews,
+    open: row.pharmacies.open,
+    hours: row.pharmacies.hours,
+    verified: row.pharmacies.verified,
+    distances: row.pharmacies.distances,
+    stock: {},
+  }
+  const distanceKm = pharmacy.distances[area]
+  return {
+    medicine,
+    pharmacy,
+    price: row.stock_entries.price,
+    qty: row.stock_entries.qty,
+    expiry: row.stock_entries.expiry,
+    distanceKm,
+    etaMin: etaFor(distanceKm),
+  }
+}
+
 export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[]> {
-  const q = (params.query ?? '').trim().toLowerCase()
+  const rawQuery = (params.query ?? '').trim()
+  const q = rawQuery.toLowerCase()
   const pattern = `%${escapeLike(q)}%`
   const area = AREAS.find((item) => item.id === params.area)?.id ?? 'gulshan'
   const category = CATEGORIES.find((item) => item.name === params.category)?.name
+  const pharmacyId = params.pharmacyId?.trim() || undefined
   const sort = OFFER_SORTS.find((item) => item === params.sort) ?? 'best'
   const limit = boundedInt(params.limit, 50, 1, OFFER_LIMIT_MAX)
   const offset = boundedInt(params.offset, 0, 0, OFFER_OFFSET_MAX)
@@ -46,6 +105,7 @@ export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[
   const conditions: SQL[] = [
     eq(pharmacies.open, true),
     eq(pharmacies.verified, true),
+    eq(pharmacies.suspended, false),
     gt(stockEntries.qty, 0),
   ]
 
@@ -60,6 +120,7 @@ export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[
     )
   }
   if (category) conditions.push(eq(medicines.category, category))
+  if (pharmacyId) conditions.push(eq(pharmacies.id, pharmacyId))
 
   const rows = await db
     .select()
@@ -68,44 +129,15 @@ export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[
     .innerJoin(pharmacies, eq(stockEntries.pharmacyId, pharmacies.id))
     .where(and(...conditions))
 
-  const offers = rows.map((row) => {
-    const medicine: Medicine = {
-      id: row.medicines.id,
-      name: row.medicines.name,
-      brand: row.medicines.brand,
-      salt: row.medicines.salt,
-      strength: row.medicines.strength,
-      form: row.medicines.form as Medicine['form'],
-      pack: row.medicines.pack,
-      category: row.medicines.category as Category,
-      rx: row.medicines.rx,
-      tone: row.medicines.tone as Medicine['tone'],
+  if (q && rows.length === 0 && offset === 0 && params.logMiss !== false) {
+    try {
+      await db.insert(searchMisses).values({ query: rawQuery, area })
+    } catch {
+      // Never fail a search response if miss telemetry cannot be recorded.
     }
-    const pharmacy: Pharmacy = {
-      id: row.pharmacies.id,
-      name: row.pharmacies.name,
-      monogram: row.pharmacies.monogram,
-      area: row.pharmacies.area,
-      address: row.pharmacies.address,
-      rating: row.pharmacies.rating,
-      reviews: row.pharmacies.reviews,
-      open: row.pharmacies.open,
-      hours: row.pharmacies.hours,
-      verified: row.pharmacies.verified,
-      distances: row.pharmacies.distances,
-      stock: {},
-    }
-    const distanceKm = pharmacy.distances[area]
-    return {
-      medicine,
-      pharmacy,
-      price: row.stock_entries.price,
-      qty: row.stock_entries.qty,
-      expiry: row.stock_entries.expiry,
-      distanceKm,
-      etaMin: etaFor(distanceKm),
-    }
-  })
+  }
+
+  const offers = rows.map((row) => mapOfferRow(row, area))
 
   // Pre-sort by identity so equal primary keys keep a stable order across calls.
   const tied = offers.sort(
@@ -115,6 +147,60 @@ export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[
       a.price - b.price,
   )
   return sortOffers(tied, sort).slice(offset, offset + limit)
+}
+
+export async function getMedicineDetail(
+  db: Db,
+  id: string,
+  area: AreaId = 'gulshan',
+): Promise<MedicineDetail | null> {
+  const med = await db
+    .select()
+    .from(medicines)
+    .where(eq(medicines.id, id))
+    .then((rows) => rows[0])
+
+  if (!med) return null
+
+  const normalizedArea = AREAS.find((item) => item.id === area)?.id ?? 'gulshan'
+  const rows = await db
+    .select()
+    .from(stockEntries)
+    .innerJoin(medicines, eq(stockEntries.medicineId, medicines.id))
+    .innerJoin(pharmacies, eq(stockEntries.pharmacyId, pharmacies.id))
+    .where(
+      and(
+        eq(medicines.id, id),
+        eq(pharmacies.open, true),
+        eq(pharmacies.verified, true),
+        eq(pharmacies.suspended, false),
+        gt(stockEntries.qty, 0),
+      ),
+    )
+
+  const offers = sortOffers(
+    rows.map((row) => mapOfferRow(row, normalizedArea)),
+    'best',
+  )
+
+  return {
+    medicine: {
+      id: med.id,
+      name: med.name,
+      brand: med.brand,
+      salt: med.salt,
+      strength: med.strength,
+      form: med.form as Form,
+      pack: med.pack,
+      category: med.category as Category,
+      rx: med.rx,
+      tone: med.tone as Medicine['tone'],
+      manufacturer: med.manufacturer,
+      description: med.description,
+      storageInstructions: med.storageInstructions,
+    },
+    offers,
+  }
 }
 
 export async function suggestMedicines(

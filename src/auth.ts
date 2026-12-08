@@ -2,12 +2,12 @@ import NextAuth from 'next-auth'
 import type { DefaultSession } from 'next-auth'
 import { DrizzleAdapter } from '@auth/drizzle-adapter'
 import Resend from 'next-auth/providers/resend'
+import Google from 'next-auth/providers/google'
 import Credentials from 'next-auth/providers/credentials'
 import { getDb } from './db/client'
 import { getStaffRole } from './db/staff'
 import { ensureCustomer } from './db/customers'
 import { isRole } from './auth-guards'
-import { DEMO_EMAILS, isDemoMode } from './demo'
 
 declare module 'next-auth' {
   interface Session {
@@ -39,20 +39,10 @@ const unavailableProvider = Credentials({
   authorize: async () => null,
 })
 
+export const googleEnabled = () =>
+  Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET)
 
-
-// Public demo: one-click role selection. Only these known addresses are accepted;
-// staff roles still come from the allowlist table, not from the button.
-const demoProvider = Credentials({
-  id: 'demo',
-  name: 'Demo sign-in',
-  credentials: { email: { label: 'Email', type: 'email' } },
-  authorize: async (credentials) => {
-    const email = String(credentials.email ?? '').trim().toLowerCase()
-    if (!(Object.values(DEMO_EMAILS) as readonly string[]).includes(email)) return null
-    return { id: email, email, name: email.split('@')[0] }
-  },
-})
+export const emailEnabled = () => Boolean(process.env.RESEND_API_KEY) || process.env.NODE_ENV !== 'production'
 
 export const { handlers, auth, signIn, signOut } = NextAuth(async () => {
   const db = await getDb()
@@ -60,14 +50,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async () => {
     adapter: DrizzleAdapter(db),
     trustHost: process.env.AUTH_TRUST_HOST === 'true' || !!process.env.VERCEL || process.env.NODE_ENV !== 'production',
     session: { strategy: 'jwt', maxAge: 12 * 60 * 60 },
+    pages: { signIn: '/sign-in' },
     providers: [
-      isDemoMode()
-        ? demoProvider
-        : process.env.RESEND_API_KEY
-          ? prodProvider
-          : process.env.NODE_ENV === 'production'
-            ? unavailableProvider
-            : devProvider,
+      ...(googleEnabled()
+        ? [Google({
+            clientId: process.env.AUTH_GOOGLE_ID,
+            clientSecret: process.env.AUTH_GOOGLE_SECRET,
+          })]
+        : []),
+      process.env.RESEND_API_KEY
+        ? prodProvider
+        : process.env.NODE_ENV === 'production'
+          ? unavailableProvider
+          : devProvider,
     ],
     callbacks: {
       async signIn({ user }) {

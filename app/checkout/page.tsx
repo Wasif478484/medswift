@@ -1,91 +1,147 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { formatPKR } from '../../src/data'
+import Link from 'next/link'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { AREAS, formatPKR } from '../../src/data'
 import { useCart } from '../providers'
+import { Badge, StorefrontShell } from '../../src/components'
+import { Icon } from '../../src/icons'
 
-export default function CheckoutPage() {
-  const router = useRouter()
+function CheckoutInner() {
+  const params = useSearchParams()
   const cart = useCart()
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // One stable key per checkout mount: retries/double-clicks reuse it, no duplicate orders.
-  const [idempotencyKey] = useState(() => `${Date.now()}-${crypto.randomUUID()}`)
+  const initialMethod = params.get('method') === 'wallet' ? 'wallet' : 'card'
+  const [method, setMethod] = useState<'card' | 'wallet'>(initialMethod)
+  const [prepared, setPrepared] = useState(false)
 
-  const place = async () => {
-    if (!cart.pharmacyId || cart.items.length === 0 || loading) return
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-        body: JSON.stringify({
-          pharmacyId: cart.pharmacyId,
-          area: cart.area,
-          payment: 'cod',
-          lines: cart.items.map((i) => ({ medicineId: i.medicineId, qty: i.qty })),
-        }),
-      })
-      if (!res.ok) throw new Error((await res.json()).error ?? 'Could not place order')
-      const order = await res.json()
-      // Link approved prescription to the created order; never block order success on linkage failure.
-      const prescriptionId = cart.items.find((i) => i.prescriptionId)?.prescriptionId
-      if (prescriptionId) {
-        try {
-          await fetch(`/api/prescriptions/${prescriptionId}/link-order`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ orderId: order.id }),
-          })
-        } catch { /* order exists; linkage reported server-side */ }
-      }
-      cart.clear()
-      router.push(`/track?id=${order.id}&token=${order.trackToken}`)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const areaLabel = AREAS.find((a) => a.id === cart.area)?.label ?? 'Gulshan-e-Iqbal, Karachi'
 
   return (
-    <main className="page">
-      <section className="system-page">
-        <div className="wrap">
-          <span className="eyebrow">Checkout</span>
-          <h1 className="display">Review your order</h1>
-          <p className="section-lead">Cash on delivery. No payment is taken now; nothing is charged at checkout.</p>
+    <section className="system-page">
+      <div className="wrap">
+        <Link href="/browse" className="back-link">
+          <Icon name="arrow-left" size={16} />
+          Continue shopping
+        </Link>
 
-          <div className="filter-block" style={{ maxWidth: 420, marginTop: 24 }}>
-            <div className="filter-label"><strong>Payment</strong></div>
-            <label className="radio-row">
-              <input type="radio" name="payment" checked readOnly />
-              <span>Cash on delivery</span>
-            </label>
-            <label className="radio-row" style={{ opacity: 0.45 }} aria-disabled="true">
-              <input type="radio" name="payment" disabled />
-              <span>Card — not available</span>
-            </label>
-            <label className="radio-row" style={{ opacity: 0.45 }} aria-disabled="true">
-              <input type="radio" name="payment" disabled />
-              <span>Mobile wallet — not available</span>
-            </label>
+        <span className="eyebrow">Checkout</span>
+        <h1 className="display">Online Payment Checkout</h1>
+        <p className="section-lead">
+          Cash on Delivery is disabled. Review your items and prepare your order for Online Payment.
+        </p>
+
+        {cart.items.length === 0 ? (
+          <div className="empty-state" style={{ marginTop: 24 }}>
+            <span className="empty-icon">
+              <Icon name="bag" size={24} />
+            </span>
+            <h2>No items in your basket</h2>
+            <p>Add medicines from a verified pharmacy before proceeding to online payment.</p>
+            <Link href="/browse" className="btn btn-primary">
+              Browse medicines
+            </Link>
           </div>
+        ) : (
+          <div className="checkout-grid">
+            <div className="panel">
+              <h2 style={{ marginBottom: 14 }}>Select Online Payment method</h2>
+              <div className="pay-options">
+                <label className={`pay-option${method === 'card' ? ' is-active' : ''}`}>
+                  <input
+                    type="radio"
+                    name="payment"
+                    value="card"
+                    checked={method === 'card'}
+                    onChange={() => setMethod('card')}
+                  />
+                  <Icon name="card" size={19} />
+                  <span>
+                    <strong>Debit / Credit Card</strong>
+                    <small>Visa, Mastercard — Online Payment</small>
+                  </span>
+                  <span className="pay-radio" aria-hidden="true" />
+                </label>
 
-          <div className="cart-summary" style={{ marginTop: 24, maxWidth: 420 }}>
-            <div><span>Subtotal</span><span className="order-number">{formatPKR(cart.subtotal)}</span></div>
-            <div><span>Delivery</span><span className="order-number">{cart.fee === 0 ? 'Free' : formatPKR(cart.fee)}</span></div>
-            <div className="cart-summary-total"><span>Total</span><strong className="order-number">{formatPKR(cart.total)}</strong></div>
+                <label className={`pay-option${method === 'wallet' ? ' is-active' : ''}`}>
+                  <input
+                    type="radio"
+                    name="payment"
+                    value="wallet"
+                    checked={method === 'wallet'}
+                    onChange={() => setMethod('wallet')}
+                  />
+                  <Icon name="wallet" size={19} />
+                  <span>
+                    <strong>Mobile Wallet</strong>
+                    <small>JazzCash or Easypaisa — Online Payment</small>
+                  </span>
+                  <span className="pay-radio" aria-hidden="true" />
+                </label>
+              </div>
+
+              <div className="cart-section" style={{ marginTop: 20 }}>
+                <h3>Delivery area</h3>
+                <p className="panel-sub">{areaLabel}</p>
+              </div>
+
+              {prepared && (
+                <div className="rx-received" role="status" style={{ marginTop: 18 }}>
+                  <span className="rx-received-icon">
+                    <Icon name="shield" size={15} />
+                  </span>
+                  <div>
+                    <strong>Online Payment session prepared ({method === 'card' ? 'Card' : 'Mobile Wallet'})</strong>
+                    <p>
+                      Payment gateway integration will finalize charge authorization for{' '}
+                      <span className="tabular-nums">{formatPKR(cart.total)}</span>. No charge has been made yet.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Order summary</h2>
+                  <span className="panel-sub">{cart.pharmacyName}</span>
+                </div>
+                {cart.promoCode && <Badge tone="ok">{cart.promoCode}</Badge>}
+              </div>
+
+              <div className="cart-summary">
+                <div><span>Items ({cart.count})</span><span className="tabular-nums">{formatPKR(cart.subtotal)}</span></div>
+                <div><span>Delivery</span><span className="tabular-nums">{cart.fee === 0 ? 'Free' : formatPKR(cart.fee)}</span></div>
+                {cart.discount > 0 && (
+                  <div><span>Promo ({cart.promoCode})</span><span className="tabular-nums">-{formatPKR(cart.discount)}</span></div>
+                )}
+                <div className="cart-summary-total"><span>Total</span><strong className="tabular-nums">{formatPKR(cart.total)}</strong></div>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                style={{ marginTop: 20 }}
+                onClick={() => setPrepared(true)}
+              >
+                <Icon name="card" size={16} />
+                {prepared ? 'Online Payment Prepared' : `Proceed to Online Payment · ${formatPKR(cart.total)}`}
+              </button>
+            </div>
           </div>
+        )}
+      </div>
+    </section>
+  )
+}
 
-          {error && <p className="section-lead" style={{ color: 'var(--accent)' }} role="alert">{error}</p>}
-          <button type="button" className="btn btn-primary" style={{ marginTop: 20 }} onClick={place} disabled={loading || cart.items.length === 0}>
-            {loading ? 'Placing order…' : 'Place order'}
-          </button>
-        </div>
-      </section>
-    </main>
+export default function CheckoutPage() {
+  return (
+    <StorefrontShell>
+      <Suspense fallback={<div className="wrap" style={{ padding: '40px 0' }}>Loading checkout…</div>}>
+        <CheckoutInner />
+      </Suspense>
+    </StorefrontShell>
   )
 }

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { StorefrontShell } from '../../src/components'
 
 export default function RxPage() {
   const [status, setStatus] = useState<string | null>(null)
@@ -25,7 +26,7 @@ export default function RxPage() {
   }
 
   return (
-    <main className="page">
+    <StorefrontShell>
       <section className="system-page">
         <div className="wrap">
           <span className="eyebrow">Prescription upload</span>
@@ -34,7 +35,7 @@ export default function RxPage() {
             A licensed pharmacist reviews the file before anything is dispensed.
             JPG, PNG, WebP or PDF, up to 10 MB. Documents are private and served only to you or your reviewing pharmacy.
           </p>
-          <form onSubmit={submit} style={{ maxWidth: 420, display: 'grid', gap: 12 }}>
+          <form onSubmit={submit} style={{ maxWidth: 420, display: 'grid', gap: 12, marginTop: 20 }}>
             <label>
               Prescription file
               <input type="file" name="file" accept="image/*,.pdf" required />
@@ -49,6 +50,6 @@ export default function RxPage() {
           </p>
         </div>
       </section>
-    </main>
+    </StorefrontShell>
   )
 }

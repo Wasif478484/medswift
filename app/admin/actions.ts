@@ -4,9 +4,11 @@ import { revalidatePath } from 'next/cache'
 import { getDb } from '../../src/db/client'
 import {
   addStaff,
-  approveVerification,
+  approvePharmacyVerification,
+  approveRiderApplication,
   assignPrescriptionToPharmacy,
   logAdminAction,
+  rejectRiderApplication,
   removeStaff,
   requestChanges,
   resolveFlag,
@@ -32,8 +34,26 @@ async function audit(action: string, entityType: string, entityId: string, metad
 }
 
 export async function approve(id: string) {
-  const db = await audit('approveVerification', 'verification', id, { status: 'approved' })
-  await approveVerification(db, id)
+  const { session } = await assertRole('admin')
+  if (!session.user.email) throw new Error('Admin email required')
+  const db = await getDb()
+  await approvePharmacyVerification(db, id, session.user.email)
+  revalidatePath('/admin')
+}
+
+export async function approveRiderAction(id: string) {
+  const { session } = await assertRole('admin')
+  if (!session.user.email) throw new Error('Admin email required')
+  const db = await getDb()
+  await approveRiderApplication(db, id, session.user.email)
+  revalidatePath('/admin')
+}
+
+export async function rejectRiderAction(id: string, reason?: string) {
+  const { session } = await assertRole('admin')
+  if (!session.user.email) throw new Error('Admin email required')
+  const db = await getDb()
+  await rejectRiderApplication(db, id, session.user.email, reason)
   revalidatePath('/admin')
 }
 

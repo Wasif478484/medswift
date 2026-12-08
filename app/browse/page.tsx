@@ -4,6 +4,8 @@ import { getDb } from '../../src/db/client'
 import { getOffers } from '../../src/db/queries'
 import { BrowseView } from './BrowseView'
 
+export const dynamic = 'force-dynamic'
+
 export default async function Page({
   searchParams,
 }: {
@@ -16,15 +18,15 @@ export default async function Page({
   const category: Category | null =
     CATEGORIES.find((item) => item.name === params.category)?.name ?? null
   const query = typeof params.q === 'string' ? params.q : ''
-  const pharmacyFilter = typeof params.pharmacy === 'string' ? params.pharmacy : null
+  const pharmacyFilter = typeof params.pharmacy === 'string' && params.pharmacy.trim() ? params.pharmacy.trim() : null
 
-  // shortcut: on Vercel without DATABASE_URL there is no writable filesystem
-  // for PGlite, so the public demo uses the prototype catalogue. Local dev and
-  // production with Neon use the Postgres query the seeded tests cover.
   const offers =
     process.env.DATABASE_URL || !process.env.VERCEL
-      ? await getOffers(await getDb(), { query, area, category, sort: 'best' })
-      : sortOffers(offersFor(query, area, category), 'best')
+      ? await getOffers(await getDb(), { query, area, category, pharmacyId: pharmacyFilter, sort: 'best' })
+      : sortOffers(
+          offersFor(query, area, category).filter((o) => !pharmacyFilter || o.pharmacy.id === pharmacyFilter),
+          'best',
+        )
 
   return (
     <BrowseView

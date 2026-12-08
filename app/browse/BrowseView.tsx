@@ -4,8 +4,7 @@ import { useEffect, useState } from 'react'
 import { useCart } from '../providers'
 import { useRouter } from 'next/navigation'
 import { Search } from '../../src/screens/Search'
-import { SiteHeader } from '../../src/components'
-import { Icon } from '../../src/icons'
+import { StorefrontShell, Toast } from '../../src/components'
 import type { AreaId, Category, Offer } from '../../src/data'
 
 export function BrowseView({
@@ -23,7 +22,7 @@ export function BrowseView({
 }) {
   const router = useRouter()
   const cart = useCart()
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'warn' } | null>(null)
 
   useEffect(() => {
     if (!toast) return
@@ -50,49 +49,32 @@ export function BrowseView({
   }
 
   return (
-    <div className="app">
-      <SiteHeader
+    <StorefrontShell initialQuery={query}>
+      <Search
+        offersFromServer={offers}
+        query={query}
+        category={category}
+        pharmacyFilter={pharmacyFilter}
         area={area}
-        onArea={(value) => go({ area: value })}
-        cartCount={cart.count}
+        onQuery={(value) => go({ q: value })}
+        onCategory={(value) => go({ category: value })}
+        onPharmacy={(value) => go({ pharmacy: value })}
         onHome={() => router.push('/')}
-        onSearch={() => router.push('/browse')}
-        onHow={() => router.push('/')}
+        onAdd={(medicineId, pharmacyId) => {
+          const offer = offers.find((o) => o.medicine.id === medicineId && o.pharmacy.id === pharmacyId)
+          if (!offer) return
+          const error = cart.add(offer)
+          setToast(
+            error
+              ? { message: error, tone: 'warn' }
+              : { message: `Added ${offer.medicine.name} to basket`, tone: 'ok' },
+          )
+        }}
         onRx={() => router.push('/rx')}
-        onPortal={() => router.push('/sign-in')}
-        onCart={() => router.push('/cart')}
-        onAccount={() => router.push('/account')}
+        onCart={() => cart.openCart()}
+        onResetScope={() => router.push('/browse')}
       />
-      <main className="page">
-        <Search
-          offersFromServer={offers}
-          query={query}
-          category={category}
-          pharmacyFilter={pharmacyFilter}
-          area={area}
-          onQuery={(value) => go({ q: value })}
-          onCategory={(value) => go({ category: value })}
-          onPharmacy={(value) => go({ pharmacy: value })}
-          onHome={() => router.push('/')}
-          onAdd={(medicineId, pharmacyId) => {
-            const offer = offers.find((o) => o.medicine.id === medicineId && o.pharmacy.id === pharmacyId)
-            if (!offer) return
-            const error = cart.add(offer)
-            setToast(error ?? `Added ${offer.medicine.name} to basket`)
-          }}
-          onRx={() => router.push('/rx')}
-          onCart={() => {}}
-          onResetScope={() => router.push('/browse')}
-        />
-      </main>
-      {toast && (
-        <div className="toast toast--ok" role="status" aria-live="polite">
-          <span className="toast-icon">
-            <Icon name="check" size={15} />
-          </span>
-          <span>{toast}</span>
-        </div>
-      )}
-    </div>
+      {toast && <Toast message={toast.message} tone={toast.tone} />}
+    </StorefrontShell>
   )
 }

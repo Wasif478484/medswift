@@ -42,6 +42,13 @@
   border-left: 1px solid var(--line);
 }
 
+.portal-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .portal-actions {
   display: flex;
   align-items: center;
@@ -983,7 +990,7 @@
 
   .portal-side {
     position: static;
-    flex-direction: row;
+    flex-direction: column;
     align-items: stretch;
   }
 
@@ -1003,10 +1010,6 @@
   }
 
   .portal-nav button svg {
-    display: none;
-  }
-
-  .portal-side-card {
     display: none;
   }
 
@@ -1074,4 +1077,167 @@
   .inventory-search input {
     width: 100%;
   }
+}
+
+/* ---------------------------------------------------------------- */
+/* Rider mobile-first single-hand shell                             */
+/* ---------------------------------------------------------------- */
+
+.rider-shell {
+  width: min(100% - 24px, 540px);
+  margin: 0 auto;
+  padding: 18px 0 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rider-status-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.rider-status-card.is-online {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+.rider-status-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rider-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.rider-status-copy strong {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.switch--lg {
+  width: 52px;
+  height: 30px;
+}
+
+.switch--lg::after {
+  width: 24px;
+  height: 24px;
+}
+
+.switch--lg:checked::after {
+  transform: translateX(22px);
+}
+
+.rider-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.rider-jobs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rider-jobs-head h2 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.rider-job-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rider-job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.rider-job-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rider-job-id {
+  font-size: 1.0625rem;
+}
+
+.rider-job-route {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.rider-job-point {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--brand);
+}
+
+.rider-job-point > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rider-job-point span {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.rider-job-point strong {
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+
+.rider-job-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.rider-job-meta strong {
+  color: var(--ink);
+}
+
+.rider-cta {
+  min-height: 48px;
+  font-size: 0.9375rem;
 }
