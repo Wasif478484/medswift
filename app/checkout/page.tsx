@@ -32,6 +32,10 @@ function CheckoutInner() {
   const [saved, setSaved] = useState<SavedAddress[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [addressError, setAddressError] = useState<string | null>(null)
+  const [placing, setPlacing] = useState(false)
+  const [paymentError, setPaymentError] = useState<string | null>(null)
+  // One stable key per checkout mount so retries/double clicks cannot duplicate an order.
+  const [idempotencyKey] = useState(() => `${Date.now()}-${crypto.randomUUID()}`)
   const [draft, setDraft] = useState<PickedAddress>(() => ({
     addressLine: cart.deliveryAddress?.addressLine ?? '',
     area: cart.deliveryAddress?.area ?? cart.area,
@@ -72,11 +76,12 @@ function CheckoutInner() {
     setDraft(next)
   }
 
-  const proceed = () => {
+  const proceed = async () => {
     if (!draft.addressLine.trim()) {
       setAddressError('Choose a saved address or enter your delivery address first.')
       return
     }
+    if (!cart.pharmacyId || cart.items.length === 0 || placing) return
     const chosen = saved.find((address) => address.id === selectedId)
     cart.setDeliveryAddress({
       ...draft,
@@ -85,7 +90,41 @@ function CheckoutInner() {
     })
     if (draft.area !== cart.area) cart.setArea(draft.area)
     setAddressError(null)
-    setPrepared(true)
+    setPaymentError(null)
+    setPlacing(true)
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify({
+          pharmacyId: cart.pharmacyId,
+          area: draft.area,
+          payment: 'online',
+          customerLat: draft.lat,
+          customerLng: draft.lng,
+          deliveryAddress: {
+            addressLine: draft.addressLine,
+            area: draft.area,
+            recipientName: chosen?.recipientName ?? '',
+            phone: chosen?.phone ?? '',
+          },
+          promoCode: cart.promoCode,
+          lines: cart.items.map((item) => ({ medicineId: item.medicineId, qty: item.qty })),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? 'Could not start payment')
+      if (data.checkoutUrl) {
+        window.location.assign(data.checkoutUrl)
+        return
+      }
+      setPrepared(true)
+      setPaymentError('Order reserved, but online payment is not configured in this environment.')
+    } catch (e) {
+      setPaymentError((e as Error).message)
+    } finally {
+      setPlacing(false)
+    }
   }
 
   return (
@@ -195,12 +234,12 @@ function CheckoutInner() {
                     <Icon name="shield" size={15} />
                   </span>
                   <div>
-                    <strong>Online Payment session prepared ({method === 'card' ? 'Card' : 'Mobile Wallet'})</strong>
+                    <strong>Order reserved ({method === 'card' ? 'Card' : 'Mobile Wallet'})</strong>
                     <p>
                       Delivering to {draft.addressLine} (
-                      {AREAS.find((area) => area.id === draft.area)?.short ?? draft.area}). Payment gateway
-                      integration will finalize charge authorization for{' '}
-                      <span className="tabular-nums">{formatPKR(cart.total)}</span>. No charge has been made yet.
+                      {AREAS.find((area) => area.id === draft.area)?.short ?? draft.area}). Online payment is not
+                      configured in this environment, so no charge was made for{' '}
+                      <span className="tabular-nums">{formatPKR(cart.total)}</span>.
                     </p>
                   </div>
                 </div>
@@ -232,8 +271,13 @@ function CheckoutInner() {
                 onClick={proceed}
               >
                 <Icon name="card" size={16} />
-                {prepared ? 'Online Payment Prepared' : `Proceed to Online Payment · ${formatPKR(cart.total)}`}
+                {placing ? 'Starting payment…' : `Proceed to Online Payment · ${formatPKR(cart.total)}`}
               </button>
+              {paymentError && (
+                <p className="promo-error" role="alert" style={{ marginTop: 10 }}>
+                  {paymentError}
+                </p>
+              )}
             </div>
           </div>
         )}

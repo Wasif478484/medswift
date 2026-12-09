@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 
 import { getDb } from '../../../../src/db/client'
 import { getOrder, pharmacyAction } from '../../../../src/db/orders'
+import { releaseExpiredReservations } from '../../../../src/db/payments'
 import { getRider } from '../../../../src/db/riders'
 import { orders, pharmacies } from '../../../../src/db/schema'
 import { requireApiRole } from '../../../../src/auth-guards'
@@ -36,6 +37,7 @@ async function callerIdentity(request: Request) {
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const db = await getDb()
+  await releaseExpiredReservations(db).catch(() => {})
   const order = await getOrder(db, id)
   if (!order) return Response.json({ error: 'Not found' }, { status: 404 })
   const record = await getOrderRecord(db, id)

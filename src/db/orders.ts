@@ -4,7 +4,9 @@ import { freeDeliveryOver } from '../data'
 import type { AreaId, PaymentMethod } from '../data'
 import { deliveryFeeFor, haversineKm, isValidCoords, riderPayoutFor } from '../pricing'
 import type { Coords } from '../pricing'
-import { idempotencyKeys, medicines, orderLines, orders, pharmacies, stockEntries } from './schema'
+import { calculatePromoDiscount } from '../promo'
+import { createNotification } from './notifications'
+import { idempotencyKeys, medicines, orderLines, orders, pharmacies, promoCodes, stockEntries } from './schema'
 
 import type { Db } from './types'
 
@@ -21,6 +23,7 @@ export interface PlaceOrderInput {
   customerLat?: number | null
   customerLng?: number | null
   deliveryAddress?: Record<string, unknown> | null
+  promoCode?: string | null
   lines: PlaceOrderLine[]
 }
 
@@ -36,6 +39,17 @@ export interface PlaceOrderOnceArgs {
 }
 
 const IDEMPOTENCY_TTL_MS = 5 * 60 * 1000
+
+// Customer-facing order updates; in-app first, email is best effort.
+async function notifyOrderCustomer(db: Db, orderId: number, title: string, body: string) {
+  const customer = await db
+    .select({ email: orders.customerEmail })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .then((r) => r[0])
+  if (!customer?.email) return
+  await createNotification(db, { recipientEmail: customer.email, title, body, entityId: String(orderId) }).catch(() => {})
+}
 
 function validateOrderInputShape(input: PlaceOrderInput) {
   if (!input.pharmacyId || !Array.isArray(input.lines) || input.lines.length === 0) {
@@ -91,10 +105,25 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
       ? haversineKm(pharmacyCoords, customer as Coords)
       : null
   const fee = deliveryFeeFor(distanceKm, subtotal)
-  const total = subtotal + fee
+
+  // Promo codes are re-validated server-side; the client cannot choose the discount.
+  let discountAmount = 0
+  let promoCode: string | null = null
+  if (input.promoCode) {
+    const code = input.promoCode.trim().toUpperCase()
+    const promo = await tx.select().from(promoCodes).where(eq(promoCodes.code, code)).then((r) => r[0])
+    if (!promo) throw new Error('Invalid promo code')
+    const result = calculatePromoDiscount(promo, subtotal)
+    if (!result.ok) throw new Error(result.error)
+    discountAmount = result.discount
+    promoCode = code
+  }
+
+  const total = Math.max(0, subtotal + fee - discountAmount)
   const deliveryPayout = riderPayoutFor(distanceKm)
   const commissionAmount = Math.round(subtotal * store.commissionRate)
   const deliveryOtp = String(randomInt(1000, 10000))
+  const reservationExpiresAt = new Date(Date.now() + 15 * 60 * 1000)
   const draftNumber = `pending-${randomUUID()}`
 
   const [inserted] = await tx
@@ -116,6 +145,10 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
       deliveryOtp,
       deliveryPayout,
       commissionAmount,
+      discountAmount,
+      promoCode,
+      paymentStatus: 'pending_payment',
+      reservationExpiresAt,
     })
     .returning()
 
@@ -297,7 +330,7 @@ export async function pharmacyAction(
           : action === 'complete' && order.status === 3
   if (!legal) return null
   if (action === 'reject') {
-    return db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       // Re-check under the transaction so concurrent rejects cannot restock twice.
       const currentOrder = await tx.select().from(orders).where(eq(orders.id, order.id)).then((r) => r[0])
       if (!currentOrder || currentOrder.rerouted || (currentOrder.status !== 0 && currentOrder.status !== 1)) {
@@ -365,6 +398,15 @@ export async function pharmacyAction(
       if (!held[0]) throw new Error('Illegal transition')
       return getOrder(tx as Db, order.id)
     })
+    await notifyOrderCustomer(
+      db,
+      order.id,
+      result?.rerouted ? 'Pharmacy could not fulfil your order' : 'Pharmacy update',
+      result?.rerouted
+        ? 'We are matching your order with another pharmacy.'
+        : 'Your order is waiting for a pharmacy.',
+    )
+    return result
   }
   const next = action === 'accept' ? 2 : action === 'ready' ? 3 : 4
   const updated = await db
@@ -373,6 +415,13 @@ export async function pharmacyAction(
     .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
     .returning()
   if (!updated[0]) return null
+  const message =
+    action === 'accept'
+      ? ['Pharmacy accepted your order', 'Your order is being prepared.']
+      : action === 'ready'
+        ? ['Order ready', 'Your order is packed and waiting for a rider.']
+        : ['Order handed to rider', 'A rider is collecting your order.']
+  await notifyOrderCustomer(db, order.id, message[0], message[1])
   return getOrder(db, order.id)
 }
 
@@ -393,6 +442,7 @@ export async function riderAccept(db: Db, orderId: number | string, riderId: str
     .where(and(eq(orders.id, order.id), eq(orders.status, 3)))
     .returning()
   if (!updated[0]) return null
+  await notifyOrderCustomer(db, order.id, 'Out for delivery', 'Your order is on the way.')
   return getOrder(db, order.id)
 }
 
@@ -405,6 +455,7 @@ export async function riderAdvance(db: Db, orderId: number | string, riderId: st
     .where(and(eq(orders.id, order.id), eq(orders.status, 4), eq(orders.riderId, riderId)))
     .returning()
   if (!updated[0]) return null
+  await notifyOrderCustomer(db, order.id, 'Delivered', 'Your order has been delivered.')
   return getOrder(db, order.id)
 }
 

@@ -9,6 +9,7 @@ import { Icon } from '../../src/icons'
 import type { IconName } from '../../src/icons'
 import { runPharmacyAction, setStoreStatus, updateStock } from './actions'
 import { approvePrescription, rejectPrescription } from './rx-actions'
+import { approvePrescriptionWithCart } from './rx-cart-actions'
 
 type PharmacyTab = 'overview' | 'orders' | 'inventory' | 'prescriptions'
 type OrderFilter = 'all' | 'incoming' | 'preparing' | 'ready' | 'completed'
@@ -58,6 +59,117 @@ function orderStage(status: number): Exclude<OrderFilter, 'all'> {
   if (status === 2) return 'preparing'
   if (status === 3) return 'ready'
   return 'completed'
+}
+
+function RxApproveForm({ rx, stock }: { rx: PharmacyRxRow; stock: PharmacyStockRow[] }) {
+  const router = useRouter()
+  const available = useMemo(() => stock.filter((row) => row.qty > 0), [stock])
+  const [selected, setSelected] = useState<Record<string, number>>({})
+  const total = available.reduce((sum, row) => {
+    const qty = selected[row.medicineId]
+    return qty ? sum + row.price * Math.min(qty, row.qty) : sum
+  }, 0)
+
+  const setQty = (row: PharmacyStockRow, raw: number) => {
+    setSelected((prev) => ({
+      ...prev,
+      [row.medicineId]: Math.max(1, Math.min(Math.floor(raw) || 1, row.qty)),
+    }))
+  }
+
+  return (
+    <form
+      action={async (formData) => {
+        const notes = String(formData.get('notes') ?? '')
+        const alternatives = String(formData.get('alternatives') ?? '')
+        const items = Object.entries(selected).map(([medicineId, qty]) => ({ medicineId, qty }))
+        if (items.length) await approvePrescriptionWithCart(rx.id, notes, alternatives, items)
+        else await approvePrescription(rx.id, notes, alternatives)
+        router.refresh()
+      }}
+      style={{ display: 'grid', gap: 8 }}
+    >
+      <label style={{ display: 'grid', gap: 4, fontSize: '0.7813rem' }}>
+        Pharmacist notes
+        <textarea
+          name="notes"
+          rows={2}
+          className="field-input"
+          style={{ width: '100%', padding: 8 }}
+          defaultValue={rx.notes ?? ''}
+        />
+      </label>
+      <label style={{ display: 'grid', gap: 4, fontSize: '0.7813rem' }}>
+        Alternatives (optional)
+        <textarea
+          name="alternatives"
+          rows={2}
+          className="field-input"
+          style={{ width: '100%', padding: 8 }}
+          defaultValue={rx.alternatives ?? ''}
+        />
+      </label>
+      <div style={{ display: 'grid', gap: 6, fontSize: '0.7813rem' }}>
+        <span>Recommend in-stock medicines</span>
+        {available.length === 0 ? (
+          <span className="panel-sub">No in-stock medicines at this pharmacy.</span>
+        ) : (
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+            {available.map((row) => (
+              <li key={row.medicineId} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }}>
+                  <input
+                    type="checkbox"
+                    checked={selected[row.medicineId] !== undefined}
+                    onChange={(event) =>
+                      setSelected((prev) => {
+                        const next = { ...prev }
+                        if (event.target.checked) next[row.medicineId] = 1
+                        else delete next[row.medicineId]
+                        return next
+                      })
+                    }
+                  />
+                  <span>{row.name}</span>
+                  <span className="panel-sub tabular-nums">
+                    {formatPKR(row.price)} · {row.qty} in stock
+                  </span>
+                </label>
+                {selected[row.medicineId] !== undefined && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={row.qty}
+                    value={selected[row.medicineId]}
+                    onChange={(event) => setQty(row, Number(event.target.value))}
+                    aria-label={`${row.name} quantity`}
+                    className="field-input tabular-nums"
+                    style={{ width: 72 }}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <strong className="tabular-nums">Selected total: {formatPKR(total)}</strong>
+      </div>
+      <div className="portal-order-actions">
+        <button type="submit" className="btn btn-primary btn-sm">
+          Approve
+        </button>
+        <button
+          type="submit"
+          formAction={async (formData) => {
+            await rejectPrescription(rx.id, String(formData.get('notes') ?? ''))
+            router.refresh()
+          }}
+          className="btn btn-ghost btn-sm"
+        >
+          Reject
+        </button>
+      </div>
+    </form>
+  )
 }
 
 export function PharmacyShell({
@@ -616,53 +728,7 @@ export function PharmacyShell({
                           View document
                         </a>
                       </div>
-                      {p.status === 'pending' && (
-                        <form
-                          action={async (formData) => {
-                            const notes = String(formData.get('notes') ?? '')
-                            const alternatives = String(formData.get('alternatives') ?? '')
-                            await approvePrescription(p.id, notes, alternatives)
-                            router.refresh()
-                          }}
-                          style={{ display: 'grid', gap: 8 }}
-                        >
-                          <label style={{ display: 'grid', gap: 4, fontSize: '0.7813rem' }}>
-                            Pharmacist notes
-                            <textarea
-                              name="notes"
-                              rows={2}
-                              className="field-input"
-                              style={{ width: '100%', padding: 8 }}
-                              defaultValue={p.notes ?? ''}
-                            />
-                          </label>
-                          <label style={{ display: 'grid', gap: 4, fontSize: '0.7813rem' }}>
-                            Alternatives (optional)
-                            <textarea
-                              name="alternatives"
-                              rows={2}
-                              className="field-input"
-                              style={{ width: '100%', padding: 8 }}
-                              defaultValue={p.alternatives ?? ''}
-                            />
-                          </label>
-                          <div className="portal-order-actions">
-                            <button type="submit" className="btn btn-primary btn-sm">
-                              Approve
-                            </button>
-                            <button
-                              type="submit"
-                              formAction={async (formData) => {
-                                await rejectPrescription(p.id, String(formData.get('notes') ?? ''))
-                                router.refresh()
-                              }}
-                              className="btn btn-ghost btn-sm"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        </form>
-                      )}
+                      {p.status === 'pending' && <RxApproveForm rx={p} stock={stock} />}
                     </li>
                   ))}
                 </ul>

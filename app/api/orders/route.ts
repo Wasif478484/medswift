@@ -1,9 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { and, eq, isNull } from 'drizzle-orm'
 import { auth } from '../../../src/auth'
 import { claimsFromRequest } from '../../../src/auth-mobile'
 import { getDb } from '../../../src/db/client'
 import { createOrder, getOrder, placeOrderOnce } from '../../../src/db/orders'
+import { releaseExpiredReservations } from '../../../src/db/payments'
 import { isValidCoords } from '../../../src/pricing'
+import { createSafepayCheckoutUrl, createSafepayTracker, isSafepayConfigured } from '../../../src/payments/safepay'
+import { orders } from '../../../src/db/schema'
 import { listCustomerOrderIds } from '../../../src/db/customers'
 
 export async function GET(request: Request) {
@@ -39,21 +43,63 @@ export async function POST(request: Request) {
 
   const validated = validateOrderBody(body)
   if (!validated.ok) return Response.json({ error: validated.error }, { status: 400 })
-  // No payment provider is configured; never pretend a card/wallet payment succeeded.
-  if (validated.payment !== 'cod') {
-    return Response.json({ error: 'Only cash on delivery is available' }, { status: 400 })
+  // Online payment is Safepay-only. In production, refuse to reserve stock without a configured gateway.
+  if (validated.payment !== 'online') {
+    return Response.json({ error: 'Only online payment via Safepay is available' }, { status: 400 })
+  }
+  const safepayReady = isSafepayConfigured()
+  if (!safepayReady && process.env.NODE_ENV === 'production') {
+    return Response.json({ error: 'Online payment is not configured' }, { status: 503 })
+  }
+  if (safepayReady && !validated.deliveryAddress) {
+    return Response.json({ error: 'A delivery address is required' }, { status: 400 })
   }
 
   const buildInput = () => ({
     pharmacyId: validated.pharmacyId,
     area: validated.area,
-    payment: 'cod' as const,
+    payment: 'card' as const,
     customerEmail: caller,
     customerLat: validated.customerLat,
     customerLng: validated.customerLng,
     deliveryAddress: validated.deliveryAddress,
+    promoCode: validated.promoCode,
     lines: validated.lines,
   })
+
+  const db = await getDb()
+  await releaseExpiredReservations(db).catch(() => {})
+
+  const attachCheckout = async (order: Awaited<ReturnType<typeof createOrder>>) => {
+    if (!order) return order
+    if (!safepayReady) return { ...order, orderId: order.id, checkoutUrl: null }
+    const row = await db
+      .select({ paymentStatus: orders.paymentStatus, paymentTracker: orders.paymentTracker })
+      .from(orders)
+      .where(eq(orders.id, order.id))
+      .then((r) => r[0])
+    if (!row || row.paymentStatus === 'paid') return { ...order, orderId: order.id, checkoutUrl: null }
+
+    let tracker = row.paymentTracker
+    if (!tracker) {
+      tracker = await createSafepayTracker({ amountPkr: order.total, orderId: order.id })
+      // Conditional write: concurrent replays keep the first tracker, never two live sessions.
+      const updated = await db
+        .update(orders)
+        .set({ paymentTracker: tracker })
+        .where(and(eq(orders.id, order.id), isNull(orders.paymentTracker)))
+        .returning()
+      tracker = updated[0]?.paymentTracker ?? tracker
+    }
+
+    const origin = process.env.AUTH_URL || new URL(request.url).origin
+    const checkoutUrl = await createSafepayCheckoutUrl({
+      tracker,
+      redirectUrl: `${origin}/track?id=${order.id}&token=${order.trackToken}`,
+      cancelUrl: `${origin}/checkout`,
+    })
+    return { ...order, orderId: order.id, checkoutUrl }
+  }
 
   // Scope keys per caller; requestHash separately pins replays to the original body.
   // Anonymous guests get a scoped cookie so one guest cannot replay another's order.
@@ -70,9 +116,9 @@ export async function POST(request: Request) {
   }
 
   if (key) {
+    let order
     try {
-      const order = await placeOrderOnce(await getDb(), { callerScope, key, requestHash, input: buildInput() })
-      return respond(order)
+      order = await placeOrderOnce(db, { callerScope, key, requestHash, input: buildInput() })
     } catch (err) {
       if (err instanceof Error && err.message === 'Idempotency key reused with a different request') {
         return respond({ error: 'Idempotency key reused with a different request' }, 409)
@@ -82,24 +128,34 @@ export async function POST(request: Request) {
       }
       return respond({ error: 'Could not place order' }, 400)
     }
+    try {
+      return respond(await attachCheckout(order))
+    } catch {
+      return respond({ error: 'Could not start online payment' }, 502)
+    }
   }
 
+  let order
   try {
-    const order = await createOrder(await getDb(), buildInput())
-    return respond(order)
+    order = await createOrder(db, buildInput())
   } catch {
     return respond({ error: 'Could not place order' }, 400)
+  }
+  try {
+    return respond(await attachCheckout(order))
+  } catch {
+    return respond({ error: 'Could not start online payment' }, 502)
   }
 }
 
 const AREA_IDS = ['gulshan', 'dha', 'clifton'] as const
-const PAYMENT_METHODS = ['cod', 'card', 'wallet'] as const
 
 function validateOrderBody(body: unknown) {
   const b = (body ?? {}) as Record<string, unknown>
   const pharmacyId = typeof b.pharmacyId === 'string' && b.pharmacyId.trim() ? b.pharmacyId.trim() : ''
   const area = typeof b.area === 'string' && (AREA_IDS as readonly string[]).includes(b.area) ? (b.area as (typeof AREA_IDS)[number]) : 'gulshan'
-  const payment = typeof b.payment === 'string' && (PAYMENT_METHODS as readonly string[]).includes(b.payment) ? b.payment : 'cod'
+  if (b.payment === 'cod') return { ok: false as const, error: 'Cash on delivery is unavailable' }
+  const payment = 'online' as const
   if (!pharmacyId) return { ok: false as const, error: 'pharmacyId required' }
   if (!Array.isArray(b.lines) || b.lines.length === 0) return { ok: false as const, error: 'lines required' }
   if (b.lines.length > 50) return { ok: false as const, error: 'too many lines' }
@@ -119,19 +175,34 @@ function validateOrderBody(body: unknown) {
   if (customerLat !== null && !isValidCoords({ lat: customerLat, lng: customerLng })) {
     return { ok: false as const, error: 'invalid customer coordinates' }
   }
-  const deliveryAddress =
-    b.deliveryAddress && typeof b.deliveryAddress === 'object' && !Array.isArray(b.deliveryAddress)
-      ? (b.deliveryAddress as Record<string, unknown>)
+  let deliveryAddress: Record<string, unknown> | null = null
+  if (b.deliveryAddress !== undefined && b.deliveryAddress !== null) {
+    const raw = b.deliveryAddress
+    if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false as const, error: 'invalid deliveryAddress' }
+    const entry = raw as Record<string, unknown>
+    const addressLine = typeof entry.addressLine === 'string' ? entry.addressLine.trim() : ''
+    if (!addressLine) return { ok: false as const, error: 'deliveryAddress.addressLine required' }
+    deliveryAddress = {
+      addressLine,
+      area: typeof entry.area === 'string' && (AREA_IDS as readonly string[]).includes(entry.area) ? entry.area : area,
+      recipientName: typeof entry.recipientName === 'string' ? entry.recipientName.trim() : '',
+      phone: typeof entry.phone === 'string' ? entry.phone.trim() : '',
+    }
+  }
+  const promoCode =
+    typeof b.promoCode === 'string' && b.promoCode.trim()
+      ? b.promoCode.trim().toUpperCase().slice(0, 40)
       : null
   return {
     ok: true as const,
     pharmacyId,
     area,
-    payment: payment as string,
+    payment,
     lines,
     customerLat,
     customerLng,
     deliveryAddress,
+    promoCode,
   }
 }
 

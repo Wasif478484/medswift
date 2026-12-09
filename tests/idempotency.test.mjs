@@ -26,7 +26,7 @@ function orderBody(overrides = {}) {
   return {
     pharmacyId: 'amin',
     area: 'gulshan',
-    payment: 'cod',
+    payment: 'online',
     customerEmail: 'victim@example.com',
     lines: [{ medicineId: 'panadol-500', qty: 2, price: 145 }],
     ...overrides,
@@ -202,7 +202,7 @@ test('placeOrderOnce persists replay across calls on the same durable DB', async
     input: {
       pharmacyId: 'amin',
       area: 'gulshan',
-      payment: 'cod',
+      payment: 'online',
       customerEmail: null,
       lines: [{ medicineId: 'panadol-500', qty: 2 }],
     },

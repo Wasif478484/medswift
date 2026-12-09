@@ -8,6 +8,8 @@ import { getOffers } from '../../src/db/queries'
 import { ORDER_STATES, formatPKR } from '../../src/data'
 import { StorefrontShell } from '../../src/components'
 import RxConvert from './RxConvert'
+import RxToCartButton from './RxToCartButton'
+import ReorderButton from './ReorderButton'
 import AddressBook from './AddressBook'
 
 export const dynamic = 'force-dynamic'
@@ -50,16 +52,25 @@ export default async function AccountPage() {
           ) : (
             <div className="orders-list" style={{ marginTop: 24 }}>
               {orders.filter(Boolean).map((order) => (
-                <Link href={`/track?id=${order!.id}`} key={order!.id} className="portal-order" style={{ textDecoration: 'none', color: 'inherit' }}>
-                  <div>
-                    <strong className="order-number">{order!.orderNumber}</strong>
-                    <span>{ORDER_STATES[order!.status]}{order!.rerouted ? ' · re-routed' : ''}</span>
-                  </div>
+                <div key={order!.id} className="portal-order">
+                  <Link href={`/track?id=${order!.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                    <div>
+                      <strong className="order-number">{order!.orderNumber}</strong>
+                      <span>{ORDER_STATES[order!.status]}{order!.rerouted ? ' · re-routed' : ''}</span>
+                    </div>
+                  </Link>
                   <div className="portal-order-actions">
                     <strong className="order-number tabular-nums">{formatPKR(order!.total)}</strong>
-                    <span className="text-link">Track</span>
+                    <Link href={`/track?id=${order!.id}`} className="text-link">Track</Link>
+                    {order!.pharmacy ? (
+                      <ReorderButton
+                        lines={order!.lines.map((line) => ({ medicineId: line.medicine.id, qty: line.qty }))}
+                        pharmacyId={order!.pharmacy.id}
+                        pharmacyName={order!.pharmacy.name}
+                      />
+                    ) : null}
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
           )}
@@ -79,6 +90,14 @@ export default async function AccountPage() {
                       {p.alternatives ? <span>Alternatives: {p.alternatives}</span> : null}
                       {p.orderId ? <span>Order <Link href={`/track?id=${p.orderId}`} className="text-link order-number">#{p.orderId}</Link></span> : null}
                     </div>
+                    {p.status === 'approved' && !p.orderId && p.assignedPharmacyId && p.recommendedItems?.length ? (
+                      <RxToCartButton
+                        prescriptionId={p.id}
+                        pharmacyId={p.assignedPharmacyId}
+                        items={p.recommendedItems}
+                        label={`Convert pharmacist selection to cart`}
+                      />
+                    ) : null}
                     {p.status === 'approved' && !p.orderId ? (
                       <RxConvert prescriptionId={p.id} offers={offers} />
                     ) : null}

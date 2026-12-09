@@ -2,6 +2,7 @@ import { getDb } from '../../../../../src/db/client'
 import { getPrescription, setPrescriptionReview } from '../../../../../src/db/prescriptions'
 import { requireApiRole } from '../../../../../src/auth-guards'
 import { logAudit } from '../../../../../src/db/audit'
+import { createNotification } from '../../../../../src/db/notifications'
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const identity = await requireApiRole(request, 'pharmacy', 'admin')
@@ -35,5 +36,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     entityId: id,
     metadata: { reason: rejectionReason },
   })
+  if (prescription.customerEmail) {
+    await createNotification(db, {
+      recipientEmail: prescription.customerEmail,
+      title: 'Prescription needs attention',
+      body: 'A pharmacist reviewed your prescription and could not approve it. Open your account for the reason or to upload a new document.',
+      entityId: id,
+    }).catch(() => {})
+  }
   return Response.json({ ok: true })
 }

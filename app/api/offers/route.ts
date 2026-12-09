@@ -3,6 +3,7 @@ import { AREAS, CATEGORIES } from '../../../src/data'
 import type { SortMode } from '../../../src/data'
 import { getDb } from '../../../src/db/client'
 import { getOffers, OFFER_LIMIT_MAX, OFFER_OFFSET_MAX, OFFER_SORTS } from '../../../src/db/queries'
+import { releaseExpiredReservations } from '../../../src/db/payments'
 
 const parseCount = (raw: string | null) =>
   raw === null ? undefined : /^\d+$/.test(raw) ? Number(raw) : NaN
@@ -23,7 +24,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Invalid pagination' }, { status: 400 })
   }
 
-  const offers = await getOffers(await getDb(), {
+  const db = await getDb()
+  await releaseExpiredReservations(db).catch(() => {})
+  const offers = await getOffers(db, {
     query: params.get('q') ?? '',
     area,
     category,

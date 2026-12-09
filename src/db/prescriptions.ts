@@ -100,6 +100,7 @@ export interface PrescriptionReview {
   reviewedBy?: string | null
   rejectionReason?: string | null
   orderId?: number | null
+  recommendedItems?: { medicineId: string; qty: number }[] | null
 }
 
 export async function setPrescriptionReview(db: Db, id: string, review: PrescriptionReview) {
@@ -113,6 +114,7 @@ export async function setPrescriptionReview(db: Db, id: string, review: Prescrip
   if (review.reviewedBy !== undefined) set.reviewedBy = review.reviewedBy
   if (review.rejectionReason !== undefined) set.rejectionReason = review.rejectionReason
   if (review.orderId !== undefined) set.orderId = review.orderId
+  if (review.recommendedItems !== undefined) set.recommendedItems = review.recommendedItems
   if (review.status === 'approved') set.rejectionReason = null
   await db.update(prescriptions).set(set).where(eq(prescriptions.id, id))
 }
