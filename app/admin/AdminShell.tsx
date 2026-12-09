@@ -3,21 +3,43 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge, PortalHeader } from '../../src/components'
+import { formatPKR } from '../../src/data'
 import { Icon } from '../../src/icons'
 import type { IconName } from '../../src/icons'
 import {
+  addMedicineAction,
+  addPromoAction,
   addStaffAction,
   approve,
+  approveQualityClaimAction,
   approveRiderAction,
   assignPrescriptionAction,
+  dispatchRiderAction,
+  expirePromoAction,
   rejectRiderAction,
   removeStaffAction,
   requestChangesAction,
   resolveFlagAction,
   setStaffRoleAction,
+  settlePharmacyPayoutAction,
+  settleRiderPayoutAction,
+  togglePromoAction,
+  updateMedicineAction,
 } from './actions'
 
-type AdminTab = 'overview' | 'verifications' | 'staff' | 'flags' | 'prescriptions'
+type AdminTab =
+  | 'overview'
+  | 'verifications'
+  | 'staff'
+  | 'flags'
+  | 'prescriptions'
+  | 'quality'
+  | 'catalogue'
+  | 'promos'
+  | 'dispatch'
+  | 'payouts'
+  | 'analytics'
+  | 'audit'
 
 const navItems: { id: AdminTab; label: string; icon: IconName }[] = [
   { id: 'overview', label: 'Overview', icon: 'home' },
@@ -25,7 +47,78 @@ const navItems: { id: AdminTab; label: string; icon: IconName }[] = [
   { id: 'staff', label: 'Staff & Roles', icon: 'user' },
   { id: 'flags', label: 'Flags', icon: 'alert' },
   { id: 'prescriptions', label: 'Prescriptions', icon: 'file' },
+  { id: 'quality', label: 'Quality Reports', icon: 'shield' },
+  { id: 'catalogue', label: 'Medicine Catalogue', icon: 'capsule' },
+  { id: 'promos', label: 'Promo Codes', icon: 'card' },
+  { id: 'dispatch', label: 'Live Dispatch', icon: 'bike' },
+  { id: 'payouts', label: 'Payouts', icon: 'wallet' },
+  { id: 'analytics', label: 'Analytics', icon: 'trend' },
+  { id: 'audit', label: 'Audit Log', icon: 'clock' },
 ]
+
+type Medicine = {
+  id: string
+  name: string
+  brand: string
+  salt: string
+  strength: string
+  form: string
+  pack: string
+  category: string
+  rx: boolean
+  tone: string
+  manufacturer: string | null
+  description: string | null
+  storageInstructions: string | null
+}
+type Promo = {
+  code: string
+  discountType: string
+  discountValue: number
+  maxDiscount: number | null
+  minOrder: number | null
+  active: boolean
+  expiresAt: string | null
+}
+type AuditEntry = {
+  id: number
+  actorEmail: string | null
+  actorRole: string | null
+  action: string
+  entityType: string
+  entityId: string | null
+  createdAt: string
+}
+
+function promoValue(promo: Promo) {
+  return promo.discountType === 'percent' ? `${promo.discountValue}%` : formatPKR(promo.discountValue)
+}
+
+function MedicineFields({ medicine }: { medicine?: Medicine }) {
+  return (
+    <div className="portal-order-actions" style={{ flexWrap: 'wrap' }}>
+      <input name="name" required defaultValue={medicine?.name} placeholder="Name" aria-label="Medicine name" className="field-input" style={{ width: 150 }} />
+      <input name="brand" required defaultValue={medicine?.brand} placeholder="Brand" aria-label="Brand" className="field-input" style={{ width: 130 }} />
+      <input name="salt" required defaultValue={medicine?.salt} placeholder="Salt" aria-label="Salt" className="field-input" style={{ width: 130 }} />
+      <input name="strength" required defaultValue={medicine?.strength} placeholder="Strength" aria-label="Strength" className="field-input" style={{ width: 100 }} />
+      <input name="form" required defaultValue={medicine?.form} placeholder="Form" aria-label="Form" className="field-input" style={{ width: 100 }} />
+      <input name="pack" required defaultValue={medicine?.pack} placeholder="Pack" aria-label="Pack" className="field-input" style={{ width: 110 }} />
+      <input name="category" required defaultValue={medicine?.category} placeholder="Category" aria-label="Category" className="field-input" style={{ width: 140 }} />
+      <select name="tone" defaultValue={medicine?.tone ?? 'blue'} aria-label="Tone" className="field-input" style={{ width: 110 }}>
+        <option value="blue">blue</option>
+        <option value="red">red</option>
+        <option value="green">green</option>
+        <option value="amber">amber</option>
+      </select>
+      <input name="manufacturer" defaultValue={medicine?.manufacturer ?? ''} placeholder="Manufacturer" aria-label="Manufacturer" className="field-input" style={{ width: 140 }} />
+      <input name="description" defaultValue={medicine?.description ?? ''} placeholder="Description" aria-label="Description" className="field-input" style={{ width: 180 }} />
+      <input name="storageInstructions" defaultValue={medicine?.storageInstructions ?? ''} placeholder="Storage instructions" aria-label="Storage instructions" className="field-input" style={{ width: 180 }} />
+      <label className="panel-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input name="rx" type="checkbox" value="on" defaultChecked={medicine?.rx} /> Rx
+      </label>
+    </div>
+  )
+}
 
 export function AdminShell({
   userEmail,
@@ -35,6 +128,14 @@ export function AdminShell({
   staff,
   flags,
   unassignedRx,
+  qualityReports,
+  medicines,
+  promoCodes,
+  readyOrders,
+  onlineRiders,
+  payouts,
+  analytics,
+  auditEntries,
 }: {
   userEmail: string
   metrics: {
@@ -87,11 +188,55 @@ export function AdminShell({
     fileName: string
     status: string
   }[]
+  qualityReports: {
+    id: number
+    orderId: number | null
+    pharmacyName: string | null
+    reason: string
+    notes: string | null
+    photoUrl: string | null
+    status: string
+    createdAt: string
+  }[]
+  medicines: Medicine[]
+  promoCodes: Promo[]
+  readyOrders: {
+    id: number
+    orderNumber: string
+    area: string
+    pharmacyName: string | null
+    total: number
+    placedAt: string
+  }[]
+  onlineRiders: { id: string; name: string; email: string }[]
+  payouts: {
+    pharmacies: { id: string; name: string; amount: number }[]
+    riders: { id: string; name: string; amount: number }[]
+  }
+  analytics: {
+    gmv: number
+    commission: number
+    aov: number
+    rejectionRate: number
+    paidCount: number
+    reroutedCount: number
+    topMisses: { query: string; searches: number }[]
+  }
+  auditEntries: AuditEntry[]
 }) {
   const router = useRouter()
   const [tab, setTab] = useState<AdminTab>('overview')
   const [pending, startTransition] = useTransition()
   const [notice, setNotice] = useState<string | null>(null)
+  const [editingMedicineId, setEditingMedicineId] = useState<string | null>(null)
+  const [auditSearch, setAuditSearch] = useState('')
+  const [auditAction, setAuditAction] = useState('')
+  const visibleAudit = auditEntries.filter(
+    (e) =>
+      (!auditAction || e.action === auditAction) &&
+      (!auditSearch ||
+        `${e.actorEmail} ${e.action} ${e.entityType} ${e.entityId}`.toLowerCase().includes(auditSearch.toLowerCase())),
+  )
 
   const runAction = (fn: () => Promise<unknown>, msg?: string) => {
     startTransition(async () => {
@@ -138,7 +283,11 @@ export function AdminShell({
                     ? flags.length
                     : item.id === 'prescriptions'
                       ? unassignedRx.length
-                      : 0
+                      : item.id === 'quality'
+                        ? qualityReports.filter((r) => r.status === 'open').length
+                        : item.id === 'dispatch'
+                          ? readyOrders.length
+                          : 0
               return (
                 <button
                   key={item.id}
@@ -165,6 +314,13 @@ export function AdminShell({
                 {tab === 'staff' && 'Staff & Roles'}
                 {tab === 'flags' && 'Open Flags'}
                 {tab === 'prescriptions' && 'Assign Prescriptions'}
+                {tab === 'quality' && 'Quality Reports'}
+                {tab === 'catalogue' && 'Medicine Catalogue'}
+                {tab === 'promos' && 'Promo Codes'}
+                {tab === 'dispatch' && 'Live Dispatch'}
+                {tab === 'payouts' && 'Payouts'}
+                {tab === 'analytics' && 'Analytics'}
+                {tab === 'audit' && 'Audit Log'}
               </h1>
             </div>
           </div>
@@ -605,6 +761,456 @@ export function AdminShell({
                   ))}
                 </ul>
               )}
+            </section>
+          )}
+
+          {tab === 'quality' && (
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Customer quality reports</h2>
+                  <p className="panel-sub tabular-nums">{qualityReports.length} reports</p>
+                </div>
+              </div>
+              {qualityReports.length === 0 ? (
+                <div className="panel-empty">
+                  <span className="empty-icon"><Icon name="check" size={20} /></span>
+                  <strong>No reports</strong>
+                  <p>Quality claims will appear here.</p>
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Pharmacy</th>
+                        <th>Reason</th>
+                        <th>Order</th>
+                        <th>Photo</th>
+                        <th>Status</th>
+                        <th className="num">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {qualityReports.map((r) => (
+                        <tr key={r.id}>
+                          <td>
+                            <strong>{r.pharmacyName ?? 'Unknown'}</strong>
+                            {r.notes && <><br /><span className="panel-sub">{r.notes}</span></>}
+                          </td>
+                          <td className="mono-cell">{r.reason}</td>
+                          <td className="mono-cell tabular-nums">{r.orderId ?? '—'}</td>
+                          <td>
+                            {r.photoUrl ? (
+                              <a className="text-link" href={r.photoUrl} target="_blank" rel="noreferrer">View</a>
+                            ) : '—'}
+                          </td>
+                          <td>
+                            <Badge tone={r.status === 'approved' ? 'ok' : r.status === 'open' ? 'warn' : 'neutral'}>
+                              {r.status}
+                            </Badge>
+                          </td>
+                          <td className="num">
+                            {r.status === 'open' && (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={pending}
+                                onClick={() => runAction(() => approveQualityClaimAction(r.id), `Claim approved — ${r.pharmacyName ?? 'pharmacy'} struck.`)}
+                              >
+                                Approve Claim &amp; Strike Pharmacy
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {tab === 'catalogue' && (
+            <>
+              <section className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Add medicine</h2>
+                    <p className="panel-sub tabular-nums">{medicines.length} medicines in catalogue</p>
+                  </div>
+                </div>
+                <form
+                  action={async (formData) => {
+                    await addMedicineAction(formData)
+                    router.refresh()
+                  }}
+                  className="portal-order-actions"
+                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
+                >
+                  <MedicineFields />
+                  <div><button type="submit" className="btn btn-primary btn-sm">Add medicine</button></div>
+                </form>
+              </section>
+
+              <section className="panel" style={{ marginTop: 16 }}>
+                <div className="panel-head">
+                  <div>
+                    <h2>Catalogue</h2>
+                    <p className="panel-sub">Edit a medicine in place.</p>
+                  </div>
+                </div>
+                <ul className="orders-list">
+                  {medicines.map((m) => (
+                    <li key={m.id} className="portal-order">
+                      <div className="portal-order-foot" style={{ borderTop: 0, paddingTop: 0 }}>
+                        <div>
+                          <strong>{m.name}</strong> {m.rx && <Badge tone="warn">Rx</Badge>}
+                          <span>{m.brand} · {m.salt} {m.strength} · {m.form} · {m.pack} · {m.category}</span>
+                          {(m.manufacturer || m.description || m.storageInstructions) && (
+                            <span className="panel-sub">
+                              {[m.manufacturer, m.description, m.storageInstructions].filter(Boolean).join(' · ')}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setEditingMedicineId(editingMedicineId === m.id ? null : m.id)}
+                        >
+                          {editingMedicineId === m.id ? 'Cancel' : 'Edit'}
+                        </button>
+                      </div>
+                      {editingMedicineId === m.id && (
+                        <form
+                          action={async (formData) => {
+                            await updateMedicineAction(m.id, formData)
+                            setEditingMedicineId(null)
+                            router.refresh()
+                          }}
+                          className="portal-order-actions"
+                          style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
+                        >
+                          <MedicineFields medicine={m} />
+                          <div><button type="submit" className="btn btn-primary btn-sm">Save medicine</button></div>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </>
+          )}
+
+          {tab === 'promos' && (
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Promo codes</h2>
+                  <p className="panel-sub tabular-nums">{promoCodes.length} codes</p>
+                </div>
+              </div>
+              <form
+                action={async (formData) => {
+                  await addPromoAction(formData)
+                  router.refresh()
+                }}
+                className="portal-order-actions"
+                style={{ flexWrap: 'wrap', marginBottom: 18 }}
+              >
+                <input name="code" required placeholder="CODE" aria-label="Promo code" className="field-input" style={{ width: 120 }} />
+                <select name="discountType" aria-label="Discount type" className="field-input" style={{ width: 120 }}>
+                  <option value="percent">percent</option>
+                  <option value="fixed">fixed</option>
+                </select>
+                <input name="discountValue" type="number" min="0" required placeholder="Value" aria-label="Discount value" className="field-input" style={{ width: 110 }} />
+                <input name="maxDiscount" type="number" min="0" placeholder="Max discount" aria-label="Max discount" className="field-input" style={{ width: 130 }} />
+                <input name="minOrder" type="number" min="0" placeholder="Min order" aria-label="Minimum order" className="field-input" style={{ width: 110 }} />
+                <input name="expiresAt" type="date" aria-label="Expiry date" className="field-input" style={{ width: 150 }} />
+                <button type="submit" className="btn btn-primary btn-sm">Add promo</button>
+              </form>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Discount</th>
+                      <th className="num">Max</th>
+                      <th className="num">Min order</th>
+                      <th>Expires</th>
+                      <th>Status</th>
+                      <th className="num">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {promoCodes.map((c) => (
+                      <tr key={c.code}>
+                        <td className="mono-cell"><strong>{c.code}</strong></td>
+                        <td className="tabular-nums">{promoValue(c)}</td>
+                        <td className="num tabular-nums">{c.maxDiscount == null ? '—' : formatPKR(c.maxDiscount)}</td>
+                        <td className="num tabular-nums">{c.minOrder == null ? '—' : formatPKR(c.minOrder)}</td>
+                        <td className="mono-cell tabular-nums">{c.expiresAt?.slice(0, 10) ?? '—'}</td>
+                        <td><Badge tone={c.active ? 'ok' : 'neutral'}>{c.active ? 'active' : 'inactive'}</Badge></td>
+                        <td className="num">
+                          <div className="portal-order-actions" style={{ justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              disabled={pending}
+                              onClick={() => runAction(() => togglePromoAction(c.code))}
+                            >
+                              {c.active ? 'Deactivate' : 'Activate'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              disabled={pending}
+                              onClick={() => runAction(() => expirePromoAction(c.code))}
+                            >
+                              Expire
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {tab === 'dispatch' && (
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Ready orders awaiting dispatch</h2>
+                  <p className="panel-sub tabular-nums">{readyOrders.length} ready · {onlineRiders.length} riders online</p>
+                </div>
+              </div>
+              {readyOrders.length === 0 ? (
+                <div className="panel-empty">
+                  <span className="empty-icon"><Icon name="check" size={20} /></span>
+                  <strong>Dispatch queue clear</strong>
+                  <p>No ready orders are waiting for a rider.</p>
+                </div>
+              ) : (
+                <ul className="orders-list">
+                  {readyOrders.map((o) => (
+                    <li key={o.id} className="portal-order">
+                      <div className="portal-order-foot" style={{ borderTop: 0, paddingTop: 0 }}>
+                        <div>
+                          <strong className="order-number">{o.orderNumber}</strong>
+                          <span>{o.pharmacyName ?? o.area} · {o.area} · <span className="tabular-nums">{formatPKR(o.total)}</span></span>
+                        </div>
+                        <form
+                          action={async (formData) => {
+                            await dispatchRiderAction(o.id, String(formData.get('riderId')), String(formData.get('note') ?? ''))
+                            router.refresh()
+                          }}
+                          className="portal-order-actions"
+                        >
+                          <select
+                            name="riderId"
+                            required
+                            aria-label={`Rider for ${o.orderNumber}`}
+                            className="field-input"
+                            style={{ width: 150 }}
+                          >
+                            {onlineRiders.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                          </select>
+                          <input name="note" placeholder="Dispatch note" aria-label="Dispatch note" className="field-input" style={{ width: 160 }} />
+                          <button type="submit" className="btn btn-primary btn-sm" disabled={onlineRiders.length === 0}>Assign rider</button>
+                        </form>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {onlineRiders.length === 0 && <p className="panel-sub">No riders are online right now.</p>}
+            </section>
+          )}
+
+          {tab === 'payouts' && (
+            <>
+              <section className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Pharmacy payouts</h2>
+                    <p className="panel-sub">Unpaid net payable on collected orders.</p>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>Pharmacy</th><th className="num">Unpaid net</th><th className="num">Action</th></tr>
+                    </thead>
+                    <tbody>
+                      {payouts.pharmacies.map((p) => (
+                        <tr key={p.id}>
+                          <td><strong>{p.name}</strong><br /><span className="mono-cell">{p.id}</span></td>
+                          <td className="num tabular-nums">{formatPKR(p.amount)}</td>
+                          <td className="num">
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              disabled={pending || p.amount === 0}
+                              onClick={() => runAction(() => settlePharmacyPayoutAction(p.id), `Settled ${p.name}.`)}
+                            >
+                              Mark Payout Settled
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="panel" style={{ marginTop: 16 }}>
+                <div className="panel-head">
+                  <div>
+                    <h2>Rider payouts</h2>
+                    <p className="panel-sub">Unpaid delivery earnings.</p>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>Rider</th><th className="num">Unpaid earnings</th><th className="num">Action</th></tr>
+                    </thead>
+                    <tbody>
+                      {payouts.riders.length === 0 ? (
+                        <tr><td colSpan={3} className="panel-sub">No unpaid rider earnings.</td></tr>
+                      ) : payouts.riders.map((r) => (
+                        <tr key={r.id}>
+                          <td><strong>{r.name}</strong><br /><span className="mono-cell">{r.id}</span></td>
+                          <td className="num tabular-nums">{formatPKR(r.amount)}</td>
+                          <td className="num">
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              disabled={pending}
+                              onClick={() => runAction(() => settleRiderPayoutAction(r.id), `Settled ${r.name}.`)}
+                            >
+                              Mark Payout Settled
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          )}
+
+          {tab === 'analytics' && (
+            <>
+              <div className="kpi-grid">
+                <div className="kpi">
+                  <span className="kpi-label">GMV</span>
+                  <strong className="order-number tabular-nums">{formatPKR(analytics.gmv)}</strong>
+                </div>
+                <div className="kpi">
+                  <span className="kpi-label">Net commission</span>
+                  <strong className="order-number tabular-nums">{formatPKR(analytics.commission)}</strong>
+                </div>
+                <div className="kpi">
+                  <span className="kpi-label">Average order value</span>
+                  <strong className="order-number tabular-nums">{formatPKR(analytics.aov)}</strong>
+                </div>
+                <div className="kpi">
+                  <span className="kpi-label">Pharmacy rejection rate</span>
+                  <strong className="order-number tabular-nums">{analytics.rejectionRate}%</strong>
+                </div>
+              </div>
+              <p className="panel-sub tabular-nums">
+                Based on {analytics.paidCount} paid orders · {analytics.reroutedCount} re-routed.
+              </p>
+              <section className="panel" style={{ marginTop: 16 }}>
+                <div className="panel-head">
+                  <div>
+                    <h2>Top lost-sales searches</h2>
+                    <p className="panel-sub">Most frequent zero-result queries.</p>
+                  </div>
+                </div>
+                {analytics.topMisses.length === 0 ? (
+                  <div className="panel-empty">
+                    <span className="empty-icon"><Icon name="check" size={20} /></span>
+                    <strong>No missed searches</strong>
+                    <p>Nothing to recover yet.</p>
+                  </div>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead><tr><th>Search query</th><th className="num">Misses</th></tr></thead>
+                      <tbody>
+                        {analytics.topMisses.map((m) => (
+                          <tr key={m.query}>
+                            <td><strong>{m.query}</strong></td>
+                            <td className="num tabular-nums">{m.searches}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          {tab === 'audit' && (
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Audit log</h2>
+                  <p className="panel-sub tabular-nums">{visibleAudit.length} of {auditEntries.length} entries</p>
+                </div>
+              </div>
+              <div className="portal-order-actions" style={{ flexWrap: 'wrap', marginBottom: 16 }}>
+                <input
+                  value={auditSearch}
+                  onChange={(e) => setAuditSearch(e.target.value)}
+                  placeholder="Search actor, action or entity"
+                  aria-label="Search audit log"
+                  className="field-input"
+                  style={{ width: 240 }}
+                />
+                <select
+                  value={auditAction}
+                  onChange={(e) => setAuditAction(e.target.value)}
+                  aria-label="Filter by action"
+                  className="field-input"
+                  style={{ width: 180 }}
+                >
+                  <option value="">All actions</option>
+                  {Array.from(new Set(auditEntries.map((e) => e.action))).map((a) => (
+                    <option key={a} value={a}>{a}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr><th>Actor</th><th>Action</th><th>Entity</th><th>Date</th></tr>
+                  </thead>
+                  <tbody>
+                    {visibleAudit.length === 0 ? (
+                      <tr><td colSpan={4} className="panel-sub">No matching entries.</td></tr>
+                    ) : visibleAudit.map((e) => (
+                      <tr key={e.id}>
+                        <td>
+                          <strong>{e.actorEmail ?? 'system'}</strong>
+                          <br /><span className="panel-sub">{e.actorRole ?? '—'}</span>
+                        </td>
+                        <td className="mono-cell">{e.action}</td>
+                        <td className="mono-cell">{e.entityType}{e.entityId ? ` · ${e.entityId}` : ''}</td>
+                        <td className="mono-cell tabular-nums">{e.createdAt.slice(0, 19).replace('T', ' ')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           )}
         </main>

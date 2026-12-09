@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server'
 import { getDb } from '../../../src/db/client'
 import {
+  addMedicine,
+  addPromo,
   addStaff,
   approvePharmacyVerification,
   approveRiderApplication,
+  dispatchRider,
+  expirePromo,
   listAllVerifications,
   listFlags,
   listStaff,
@@ -12,8 +16,11 @@ import {
   requestChanges,
   resolveFlag,
   setStaffRole,
+  togglePromo,
+  updateMedicine,
 } from '../../../src/db/admin'
 import { getAdminMetrics } from '../../../src/db/metrics'
+import { approveQualityClaim } from '../../../src/db/quality'
 import { isStaffRole, requireApiRole } from '../../../src/auth-guards'
 import { logAudit } from '../../../src/db/audit'
 
@@ -97,6 +104,43 @@ export async function POST(request: Request) {
     const email = normalizeEmail(body.email)
     if (email === PRIMARY_ADMIN_EMAIL) return NextResponse.json({ error: 'Cannot remove primary admin' }, { status: 400 })
     await removeStaff(db, email)
+  }
+  if (body.type === 'approveQualityClaim') {
+    const reportId = Number(body.reportId)
+    if (!Number.isInteger(reportId) || reportId <= 0) return NextResponse.json({ error: 'Report id required' }, { status: 400 })
+    if (!identity.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    await approveQualityClaim(db, reportId, identity.email)
+  }
+  if (body.type === 'addMedicine') {
+    const id = await addMedicine(db, body)
+    await logAudit(db, { actorEmail: identity.email, actorRole: 'admin', action: 'addMedicine', entityType: 'medicine', entityId: id })
+  }
+  if (body.type === 'updateMedicine') {
+    const id = String(body.id ?? '').trim()
+    if (!id) return NextResponse.json({ error: 'Medicine id required' }, { status: 400 })
+    await updateMedicine(db, id, body)
+    await logAudit(db, { actorEmail: identity.email, actorRole: 'admin', action: 'updateMedicine', entityType: 'medicine', entityId: id })
+  }
+  if (body.type === 'addPromo') {
+    const code = await addPromo(db, body)
+    await logAudit(db, { actorEmail: identity.email, actorRole: 'admin', action: 'addPromo', entityType: 'promo', entityId: code })
+  }
+  if (body.type === 'togglePromo' || body.type === 'expirePromo') {
+    const code = String(body.code ?? '').trim()
+    if (!code) return NextResponse.json({ error: 'Promo code required' }, { status: 400 })
+    const action = body.type === 'togglePromo' ? 'togglePromo' : 'expirePromo'
+    if (body.type === 'togglePromo') await togglePromo(db, code)
+    else await expirePromo(db, code)
+    await logAudit(db, { actorEmail: identity.email, actorRole: 'admin', action, entityType: 'promo', entityId: code })
+  }
+  if (body.type === 'dispatchRider') {
+    const orderId = Number(body.orderId)
+    const riderId = String(body.riderId ?? '').trim()
+    if (!Number.isInteger(orderId) || orderId <= 0 || !riderId) {
+      return NextResponse.json({ error: 'Order and rider required' }, { status: 400 })
+    }
+    if (!identity.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    await dispatchRider(db, orderId, riderId, identity.email, typeof body.note === 'string' ? body.note : undefined)
   }
   return NextResponse.json({ ok: true })
 }

@@ -40,7 +40,12 @@ export async function POST(request: Request) {
     if (!['accept', 'reject', 'ready', 'complete'].includes(String(body.action))) {
       return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
     }
-    const order = await pharmacyAction(db, orderId, body.action)
+    const opts = {
+      rejectionReason: body.rejectionReason == null ? undefined : String(body.rejectionReason),
+      batchNumber: body.batchNumber == null ? undefined : String(body.batchNumber),
+      packingPhotoUrl: body.packingPhotoUrl == null ? undefined : String(body.packingPhotoUrl),
+    }
+    const order = await pharmacyAction(db, orderId, body.action, opts)
     if (!order) return NextResponse.json({ error: 'Illegal transition' }, { status: 400 })
     return NextResponse.json(order)
   }

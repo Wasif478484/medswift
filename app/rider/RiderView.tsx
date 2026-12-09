@@ -35,7 +35,20 @@ export function RiderView({
 }) {
   const [online, setOnline] = useState(initialOnline)
   const [orders, setOrders] = useState(initialOrders)
+  const [sealChecked, setSealChecked] = useState<Record<number, boolean>>({})
+  const [otp, setOtp] = useState<Record<number, string>>({})
+  const [errors, setErrors] = useState<Record<number, string>>({})
   const [pending, startTransition] = useTransition()
+
+  const setJobError = (id: number, message: string | null) =>
+    setErrors((current) => {
+      if (!message) {
+        const rest = { ...current }
+        delete rest[id]
+        return rest
+      }
+      return { ...current, [id]: message }
+    })
 
   const toggleOnline = async () => {
     const next = !online
@@ -195,36 +208,100 @@ export function RiderView({
                     </button>
                   )}
                   {order.status === 3 && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-block rider-cta"
-                      disabled={!online || pending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          await acceptRiderJob(order.id)
-                          await refresh()
-                        })
-                      }
-                    >
-                      <Icon name="bike" size={18} />
-                      {online ? 'Accept pickup' : 'Go online to accept'}
-                    </button>
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      <label className="switch-row">
+                        <span>
+                          <strong>Seal intact</strong>
+                          <small>Confirm the pharmacy seal is unbroken before pickup.</small>
+                        </span>
+                        <input
+                          type="checkbox"
+                          className="switch"
+                          checked={!!sealChecked[order.id]}
+                          aria-label={`Seal intact for ${order.orderNumber}`}
+                          onChange={(event) => {
+                            setSealChecked((current) => ({ ...current, [order.id]: event.target.checked }))
+                            setJobError(order.id, null)
+                          }}
+                        />
+                      </label>
+                      {errors[order.id] ? <p className="promo-error" role="alert">{errors[order.id]}</p> : null}
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-block rider-cta"
+                        disabled={!online || pending || !sealChecked[order.id]}
+                        onClick={() =>
+                          startTransition(async () => {
+                            try {
+                              const result = await acceptRiderJob(order.id, true)
+                              if (!result.ok) {
+                                setJobError(order.id, result.error)
+                                return
+                              }
+                              setJobError(order.id, null)
+                              await refresh()
+                            } catch {
+                              setJobError(order.id, 'Could not update this job. Try again.')
+                            }
+                          })
+                        }
+                      >
+                        <Icon name="bike" size={18} />
+                        {online ? 'Accept pickup' : 'Go online to accept'}
+                      </button>
+                    </div>
                   )}
                   {order.status === 4 && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-block rider-cta"
-                      disabled={pending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          await advanceRiderJob(order.id)
-                          await refresh()
-                        })
-                      }
-                    >
-                      <Icon name="check" size={18} />
-                      Mark delivered
-                    </button>
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      <label style={{ display: 'grid', gap: 6 }}>
+                        <span>Delivery code from customer</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]{4}"
+                          maxLength={4}
+                          autoComplete="one-time-code"
+                          aria-label={`4-digit delivery code for ${order.orderNumber}`}
+                          className="field-input tabular-nums"
+                          style={{ width: 112, letterSpacing: '0.18em' }}
+                          value={otp[order.id] ?? ''}
+                          onChange={(event) => {
+                            const value = event.target.value.replace(/\D/g, '').slice(0, 4)
+                            setOtp((current) => ({ ...current, [order.id]: value }))
+                            setJobError(order.id, null)
+                          }}
+                        />
+                      </label>
+                      {errors[order.id] ? <p className="promo-error" role="alert">{errors[order.id]}</p> : null}
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-block rider-cta"
+                        disabled={pending || (otp[order.id] ?? '').length !== 4}
+                        onClick={() =>
+                          startTransition(async () => {
+                            try {
+                              const result = await advanceRiderJob(order.id, otp[order.id] ?? '')
+                              if (!result.ok) {
+                                setJobError(order.id, result.error)
+                                return
+                              }
+                              setJobError(order.id, null)
+                              setOtp((current) => {
+                                const rest = { ...current }
+                                delete rest[order.id]
+                                return rest
+                              })
+                              await refresh()
+                            } catch {
+                              setJobError(order.id, 'Could not update this job. Try again.')
+                            }
+                          })
+                        }
+                      >
+                        <Icon name="check" size={18} />
+                        Mark delivered
+                      </button>
+                    </div>
                   )}
                 </div>
               </li>

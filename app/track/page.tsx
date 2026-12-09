@@ -5,14 +5,21 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ORDER_STATES } from '../../src/data'
 import { Stepper, StorefrontShell } from '../../src/components'
+import { QualityReportButton } from '../account/ReorderButton'
 import type { LatLng } from '../../src/maps/loadGoogleMaps'
 import { LiveTrackMap } from './LiveTrackMap'
 
-type OrderLine = { medicine: { id: string; name: string }; qty: number; price: number }
+type OrderLine = {
+  medicine: { id: string; name: string; brand?: string | null; manufacturer?: string | null }
+  qty: number
+  price: number
+}
 type Order = {
   id: number
   orderNumber: string
   status: number
+  batchNumber?: string | null
+  packingPhotoUrl?: string | null
   pharmacy: { name: string; address?: string } | null
   area: string
   payment: string
@@ -129,6 +136,47 @@ function TrackInner() {
         <div className="track-stepper-wrap" style={{ marginTop: 16 }}>
           <Stepper steps={ORDER_STATES} current={order?.status ?? 0} />
         </div>
+
+        {order ? (
+          <div className="summary-card" style={{ marginTop: 16 }}>
+            <h2 style={{ fontSize: '0.9375rem', fontWeight: 600 }}>Packing details</h2>
+            <div className="summary-lines" style={{ paddingBottom: 0 }}>
+              {order.lines.map((line, index) => (
+                <div className="summary-line" key={`${line.medicine.id}-${index}`}>
+                  <div>
+                    <strong>{line.medicine.brand || line.medicine.name}</strong>
+                    <span>{line.medicine.manufacturer}</span>
+                  </div>
+                  <span className="tabular-nums">×{line.qty}</span>
+                </div>
+              ))}
+            </div>
+            <div className="rider-job-meta">
+              <span>Batch number</span>
+              <strong className="order-number tabular-nums">{order.batchNumber ?? 'Not recorded'}</strong>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              {order.packingPhotoUrl ? (
+                <a
+                  className="text-link"
+                  href={`/api/orders/${order.id}/packing-photo${token ? `?token=${encodeURIComponent(token)}` : ''}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View packing photo
+                </a>
+              ) : (
+                <p className="track-note" style={{ padding: 0 }}>No packing photo recorded</p>
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {order ? (
+          <div style={{ marginTop: 16 }}>
+            <QualityReportButton orderId={order.id} token={token} />
+          </div>
+        ) : null}
 
         {delivered ? (
           <div className="delivered-card">

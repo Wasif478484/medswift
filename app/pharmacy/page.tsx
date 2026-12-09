@@ -25,6 +25,7 @@ export default async function PharmacyPage() {
         qty: stockEntries.qty,
         price: stockEntries.price,
         expiry: stockEntries.expiry,
+        expiryDate: stockEntries.expiryDate,
       })
       .from(stockEntries)
       .innerJoin(medicines, eq(stockEntries.medicineId, medicines.id))
@@ -40,6 +41,15 @@ export default async function PharmacyPage() {
       monogram={storeRow?.monogram ?? 'PH'}
       hours={storeRow?.hours ?? 'Open daily'}
       initialOpen={storeRow?.open ?? false}
+      profile={{
+        name: storeRow?.name ?? '',
+        address: storeRow?.address ?? '',
+        phone: storeRow?.phone ?? '',
+        licenseNumber: storeRow?.licenseNumber ?? '',
+        licenseExpiry: storeRow?.licenseExpiry ?? '',
+        hours: storeRow?.hours ?? '',
+        open: storeRow?.open ?? false,
+      }}
       orders={orders.filter(Boolean).map((o) => ({
         id: o!.id,
         orderNumber: o!.orderNumber,
@@ -50,7 +60,10 @@ export default async function PharmacyPage() {
         placedAt: new Date(o!.placedAt).toISOString(),
         lines: o!.lines.map((l) => ({ name: l.medicine.name, qty: l.qty })),
       }))}
-      stock={stock}
+      stock={stock.map((s) => ({
+        ...s,
+        expiryDate: s.expiryDate ? new Date(s.expiryDate).toISOString() : null,
+      }))}
       prescriptions={prescriptions.map((p) => ({
         id: p.id,
         fileName: p.fileName,

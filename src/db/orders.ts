@@ -1,12 +1,12 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { and, eq, gte, sql } from 'drizzle-orm'
+import { and, eq, gt, gte, isNull, or, sql } from 'drizzle-orm'
 import { freeDeliveryOver } from '../data'
 import type { AreaId, PaymentMethod } from '../data'
 import { deliveryFeeFor, haversineKm, isValidCoords, riderPayoutFor } from '../pricing'
 import type { Coords } from '../pricing'
 import { calculatePromoDiscount } from '../promo'
 import { createNotification } from './notifications'
-import { idempotencyKeys, medicines, orderLines, orders, pharmacies, promoCodes, stockEntries } from './schema'
+import { idempotencyKeys, medicines, orderLines, orders, pharmacies, promoCodes, riders as ridersTable, stockEntries } from './schema'
 
 import type { Db } from './types'
 
@@ -39,6 +39,17 @@ export interface PlaceOrderOnceArgs {
 }
 
 const IDEMPOTENCY_TTL_MS = 5 * 60 * 1000
+
+export interface OrderActionOptions {
+  batchNumber?: string | null
+  packingPhotoUrl?: string | null
+  rejectionReason?: string | null
+  sealConfirmed?: boolean
+  otp?: string | null
+}
+
+// An unrecorded expiry is not expired; a recorded past expiry blocks sale.
+const stockNotExpired = () => or(isNull(stockEntries.expiryDate), gt(stockEntries.expiryDate, new Date()))
 
 // Customer-facing order updates; in-app first, email is best effort.
 async function notifyOrderCustomer(db: Db, orderId: number, title: string, body: string) {
@@ -84,6 +95,7 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
         and(
           eq(stockEntries.pharmacyId, input.pharmacyId),
           eq(stockEntries.medicineId, line.medicineId),
+          stockNotExpired(),
         ),
       )
     if (!stock[0] || stock[0].qty < line.qty) {
@@ -176,6 +188,7 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
           eq(stockEntries.pharmacyId, input.pharmacyId),
           eq(stockEntries.medicineId, line.medicineId),
           gte(stockEntries.qty, line.qty),
+          stockNotExpired(),
         ),
       )
       .returning()
@@ -258,6 +271,8 @@ export async function getOrder(db: Db, id: number | string) {
     orderNumber: order.orderNumber,
     trackToken: order.trackToken,
     riderId: order.riderId,
+    batchNumber: order.batchNumber,
+    packingPhotoUrl: order.packingPhotoUrl,
     pharmacy: pharmacy
       ? {
           id: pharmacy.id,
@@ -290,6 +305,7 @@ export async function getOrder(db: Db, id: number | string) {
         id: row.medicines.id,
         name: row.medicines.name,
         brand: row.medicines.brand,
+        manufacturer: row.medicines.manufacturer,
         salt: row.medicines.salt,
         strength: row.medicines.strength,
         form: row.medicines.form as any,
@@ -305,7 +321,11 @@ export async function getOrder(db: Db, id: number | string) {
 }
 
 export async function listOrdersForPharmacy(db: Db, pharmacyId: string) {
-  const rows = await db.select().from(orders).where(eq(orders.pharmacyId, pharmacyId))
+  // Only paid orders enter the pharmacy fulfilment queue.
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.pharmacyId, pharmacyId), eq(orders.paymentStatus, 'paid')))
   const result = []
   for (const order of rows) {
     result.push(await getOrder(db, order.id))
@@ -317,6 +337,7 @@ export async function pharmacyAction(
   db: Db,
   orderId: number | string,
   action: 'accept' | 'reject' | 'ready' | 'complete',
+  opts: OrderActionOptions = {},
 ) {
   const order = await getOrder(db, orderId)
   if (!order) return null
@@ -329,6 +350,11 @@ export async function pharmacyAction(
           ? order.status === 2
           : action === 'complete' && order.status === 3
   if (!legal) return null
+  // Packing proof is required before an accepted order can be marked ready.
+  if (
+    action === 'ready' &&
+    (!opts.batchNumber?.trim() || !opts.packingPhotoUrl?.trim())
+  ) return null
   if (action === 'reject') {
     const result = await db.transaction(async (tx) => {
       // Re-check under the transaction so concurrent rejects cannot restock twice.
@@ -351,7 +377,13 @@ export async function pharmacyAction(
       const candidates = await tx
         .select()
         .from(pharmacies)
-        .where(and(eq(pharmacies.open, true), eq(pharmacies.verified, true)))
+        .where(
+          and(
+            eq(pharmacies.open, true),
+            eq(pharmacies.verified, true),
+            eq(pharmacies.suspended, false),
+          ),
+        )
       for (const candidate of candidates) {
         if (candidate.id === currentPharmacyId) continue
         let available = true
@@ -363,6 +395,7 @@ export async function pharmacyAction(
               and(
                 eq(stockEntries.pharmacyId, candidate.id),
                 eq(stockEntries.medicineId, line.medicine.id),
+                stockNotExpired(),
               ),
             )
           if (!rows[0] || rows[0].qty < line.qty) { available = false; break }
@@ -376,6 +409,7 @@ export async function pharmacyAction(
               and(
                 eq(stockEntries.pharmacyId, candidate.id),
                 eq(stockEntries.medicineId, line.medicine.id),
+                stockNotExpired(),
                 gte(stockEntries.qty, line.qty),
               ),
             )
@@ -392,7 +426,11 @@ export async function pharmacyAction(
       }
       const held = await tx
         .update(orders)
-        .set({ status: 0, rerouted: true })
+        .set({
+          status: 0,
+          rerouted: true,
+          cancellationReason: opts.rejectionReason?.trim() || 'Rejected by pharmacy',
+        })
         .where(and(eq(orders.id, order.id), eq(orders.status, currentOrder.status), eq(orders.rerouted, false)))
         .returning()
       if (!held[0]) throw new Error('Illegal transition')
@@ -409,9 +447,12 @@ export async function pharmacyAction(
     return result
   }
   const next = action === 'accept' ? 2 : action === 'ready' ? 3 : 4
+  const proof = action === 'ready'
+    ? { batchNumber: opts.batchNumber!.trim(), packingPhotoUrl: opts.packingPhotoUrl!.trim() }
+    : {}
   const updated = await db
     .update(orders)
-    .set({ status: next })
+    .set({ status: next, ...proof })
     .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
     .returning()
   if (!updated[0]) return null
@@ -432,10 +473,17 @@ export async function listReadyOrders(db: Db) {
   return result.filter(Boolean)
 }
 
-export async function riderAccept(db: Db, orderId: number | string, riderId: string) {
+export async function riderAccept(
+  db: Db,
+  orderId: number | string,
+  riderId: string,
+  opts: OrderActionOptions = {},
+) {
   const order = await getOrder(db, orderId)
   if (!order || order.status !== 3) return null
   if (order.riderId && order.riderId !== riderId) return null
+  // Rider confirms seal integrity at pickup.
+  if (opts.sealConfirmed !== true) return null
   const updated = await db
     .update(orders)
     .set({ status: 4, riderId })
@@ -446,15 +494,33 @@ export async function riderAccept(db: Db, orderId: number | string, riderId: str
   return getOrder(db, order.id)
 }
 
-export async function riderAdvance(db: Db, orderId: number | string, riderId: string) {
+export async function riderAdvance(
+  db: Db,
+  orderId: number | string,
+  riderId: string,
+  opts: OrderActionOptions = {},
+) {
   const order = await getOrder(db, orderId)
   if (!order || order.status !== 4 || order.riderId !== riderId) return null
+  const record = await db.select().from(orders).where(eq(orders.id, order.id)).then((r) => r[0])
+  // The 4-digit delivery OTP, stored at checkout, is the proof of delivery.
+  if (!record?.deliveryOtp || !opts.otp || record.deliveryOtp !== opts.otp.trim()) return null
   const updated = await db
     .update(orders)
     .set({ status: 5 })
     .where(and(eq(orders.id, order.id), eq(orders.status, 4), eq(orders.riderId, riderId)))
     .returning()
   if (!updated[0]) return null
+  const payout = record.deliveryPayout
+  if (payout > 0) {
+    await db
+      .update(ridersTable)
+      .set({
+        unpaidEarnings: sql`${ridersTable.unpaidEarnings} + ${payout}`,
+        totalEarnings: sql`${ridersTable.totalEarnings} + ${payout}`,
+      })
+      .where(eq(ridersTable.id, riderId))
+  }
   await notifyOrderCustomer(db, order.id, 'Delivered', 'Your order has been delivered.')
   return getOrder(db, order.id)
 }

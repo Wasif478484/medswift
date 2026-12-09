@@ -9,7 +9,7 @@ import {
   riderAccept,
   riderAdvance,
 } from '../src/db/orders.ts'
-import { orderLines, stockEntries } from '../src/db/schema.ts'
+import { orderLines, orders, stockEntries } from '../src/db/schema.ts'
 import { deliveryFee } from '../src/data.ts'
 
 const line = (qty, price = 1) => ({ medicineId: 'panadol-500', qty, price })
@@ -70,7 +70,8 @@ test('rejects illegal order transitions', async () => {
   })
   assert.equal(await pharmacyAction(db, order.id, 'ready'), null)
   assert.ok(await pharmacyAction(db, order.id, 'accept'))
-  assert.ok(await pharmacyAction(db, order.id, 'ready'))
+  assert.equal(await pharmacyAction(db, order.id, 'ready'), null) // packing proof required
+  assert.ok(await pharmacyAction(db, order.id, 'ready', { batchNumber: 'B-1', packingPhotoUrl: 'local:b1.jpg' }))
   assert.ok(await pharmacyAction(db, order.id, 'complete'))
   assert.equal(await pharmacyAction(db, order.id, 'accept'), null)
   assert.equal(await pharmacyAction(db, order.id, 'reject'), null)
@@ -83,12 +84,14 @@ test('rider assignment is enforced on accept and delivery', async () => {
     pharmacyId: 'amin', area: 'gulshan', payment: 'cod', lines: [line(1)],
   })
   await pharmacyAction(db, order.id, 'accept')
-  await pharmacyAction(db, order.id, 'ready')
-  const accepted = await riderAccept(db, order.id, 'rider-1')
+  await pharmacyAction(db, order.id, 'ready', { batchNumber: 'B-2', packingPhotoUrl: 'local:b2.jpg' })
+  assert.equal(await riderAccept(db, order.id, 'rider-1'), null) // seal confirmation required
+  const accepted = await riderAccept(db, order.id, 'rider-1', { sealConfirmed: true })
   assert.equal(accepted?.riderId, 'rider-1')
-  assert.equal(await riderAccept(db, order.id, 'rider-2'), null)
-  assert.equal(await riderAdvance(db, order.id, 'rider-2'), null)
-  assert.equal((await riderAdvance(db, order.id, 'rider-1'))?.status, 5)
+  assert.equal(await riderAccept(db, order.id, 'rider-2', { sealConfirmed: true }), null)
+  const [record] = await db.select().from(orders).where(eq(orders.id, order.id))
+  assert.equal(await riderAdvance(db, order.id, 'rider-2', { otp: record.deliveryOtp }), null)
+  assert.equal((await riderAdvance(db, order.id, 'rider-1', { otp: record.deliveryOtp }))?.status, 5)
 })
 
 test('invalid input is rejected before a transaction is opened', async () => {

@@ -1,6 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
-import { flags, pharmacies, riderApplications, riders, staff, verifications } from './schema'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
+import {
+  flags,
+  medicines,
+  orders,
+  pharmacies,
+  promoCodes,
+  qualityReports,
+  riderApplications,
+  riders,
+  staff,
+  verifications,
+} from './schema'
 import { logAudit } from './audit'
 import { assignPrescription } from './prescriptions'
 import type { Db } from './types'
@@ -289,6 +300,184 @@ export async function rejectRiderApplication(db: Db, id: string, actorEmail: str
     entityType: 'riderApplication',
     entityId: id,
     metadata: { applicantEmail: application.applicantEmail, reason: note ?? null },
+  })
+}
+
+export async function listQualityReports(db: Db) {
+  return db
+    .select({
+      id: qualityReports.id,
+      orderId: qualityReports.orderId,
+      pharmacyId: qualityReports.pharmacyId,
+      pharmacyName: pharmacies.name,
+      reason: qualityReports.reason,
+      notes: qualityReports.notes,
+      photoUrl: qualityReports.photoUrl,
+      status: qualityReports.status,
+      createdAt: qualityReports.createdAt,
+    })
+    .from(qualityReports)
+    .leftJoin(pharmacies, eq(pharmacies.id, qualityReports.pharmacyId))
+    .orderBy(desc(qualityReports.createdAt))
+}
+
+const MEDICINE_TONES = ['blue', 'red', 'green', 'amber'] as const
+type RawInput = Record<string, unknown>
+
+function parseInput(raw: RawInput) {
+  const text = (key: string, required = true) => {
+    const value = String(raw[key] ?? '').trim()
+    if (required && !value) throw new Error(`${key} is required`)
+    return value
+  }
+  const integer = (key: string) => {
+    if (raw[key] === '' || raw[key] == null) return null
+    const value = Number(raw[key])
+    if (!Number.isInteger(value) || value < 0) throw new Error(`${key} must be a non-negative integer`)
+    return value
+  }
+  return { text, integer }
+}
+
+export function parseMedicineInput(raw: RawInput) {
+  const { text } = parseInput(raw)
+  const tone = text('tone')
+  if (!(MEDICINE_TONES as readonly string[]).includes(tone)) throw new Error('Invalid tone')
+  return {
+    name: text('name'),
+    brand: text('brand'),
+    salt: text('salt'),
+    strength: text('strength'),
+    form: text('form'),
+    pack: text('pack'),
+    category: text('category'),
+    rx: raw.rx === true || raw.rx === 'on' || raw.rx === 'true',
+    tone,
+    manufacturer: text('manufacturer', false) || null,
+    description: text('description', false) || null,
+    storageInstructions: text('storageInstructions', false) || null,
+  }
+}
+
+export async function listMedicines(db: Db) {
+  return db.select().from(medicines).orderBy(medicines.name)
+}
+
+export async function addMedicine(db: Db, raw: RawInput) {
+  const input = parseMedicineInput(raw)
+  const id = `${slugify(input.name)}-${randomUUID()}`
+  await db.insert(medicines).values({ id, ...input })
+  return id
+}
+
+export async function updateMedicine(db: Db, id: string, raw: RawInput) {
+  const updated = await db
+    .update(medicines)
+    .set(parseMedicineInput(raw))
+    .where(eq(medicines.id, id))
+    .returning()
+  if (!updated.length) throw new Error('Medicine not found')
+}
+
+export function parsePromoInput(raw: RawInput) {
+  const { text, integer } = parseInput(raw)
+  const code = text('code').toUpperCase()
+  if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw new Error('Code must be 3-24 letters, digits, - or _')
+  const discountType = text('discountType')
+  if (discountType !== 'percent' && discountType !== 'fixed') throw new Error('Invalid discount type')
+  const discountValue = integer('discountValue') ?? 0
+  if (discountType === 'percent' && discountValue > 100) throw new Error('Percent discount cannot exceed 100')
+  const expiresAt = text('expiresAt', false) ? new Date(text('expiresAt', false)) : null
+  if (expiresAt && Number.isNaN(expiresAt.getTime())) throw new Error('Invalid expiry date')
+  return {
+    code,
+    discountType,
+    discountValue,
+    maxDiscount: integer('maxDiscount'),
+    minOrder: integer('minOrder'),
+    expiresAt,
+  }
+}
+
+export async function listPromoCodes(db: Db) {
+  return db.select().from(promoCodes).orderBy(promoCodes.code)
+}
+
+export async function addPromo(db: Db, raw: RawInput) {
+  const input = parsePromoInput(raw)
+  await db.insert(promoCodes).values(input)
+  return input.code
+}
+
+export async function togglePromo(db: Db, code: string) {
+  const rows = await db
+    .update(promoCodes)
+    .set({ active: sql`not ${promoCodes.active}` })
+    .where(eq(promoCodes.code, code))
+    .returning()
+  if (!rows.length) throw new Error('Promo code not found')
+  return rows[0].active
+}
+
+export async function expirePromo(db: Db, code: string) {
+  const rows = await db
+    .update(promoCodes)
+    .set({ expiresAt: new Date() })
+    .where(eq(promoCodes.code, code))
+    .returning()
+  if (!rows.length) throw new Error('Promo code not found')
+}
+
+export async function listReadyUnassignedOrders(db: Db) {
+  return db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      area: orders.area,
+      pharmacyName: pharmacies.name,
+      total: orders.total,
+      placedAt: orders.placedAt,
+    })
+    .from(orders)
+    .leftJoin(pharmacies, eq(pharmacies.id, orders.pharmacyId))
+    .where(and(eq(orders.status, 3), isNull(orders.riderId)))
+    .orderBy(orders.placedAt)
+}
+
+export async function listOnlineRiders(db: Db) {
+  return db
+    .select({ id: riders.id, name: riders.name, email: riders.email })
+    .from(riders)
+    .where(eq(riders.online, true))
+    .orderBy(riders.name)
+}
+
+// Assigns a rider without changing status; the rider still accepts via the normal flow.
+export async function dispatchRider(
+  db: Db,
+  orderId: number,
+  riderId: string,
+  actorEmail: string,
+  note?: string,
+) {
+  const [rider] = await db
+    .select()
+    .from(riders)
+    .where(and(eq(riders.id, riderId), eq(riders.online, true)))
+  if (!rider) throw new Error('Rider is not online')
+  const updated = await db
+    .update(orders)
+    .set({ riderId })
+    .where(and(eq(orders.id, orderId), eq(orders.status, 3), isNull(orders.riderId)))
+    .returning()
+  if (!updated.length) throw new Error('Order is not awaiting dispatch')
+  await logAudit(db, {
+    actorEmail,
+    actorRole: 'admin',
+    action: 'dispatchRider',
+    entityType: 'order',
+    entityId: String(orderId),
+    metadata: { riderId, note: note?.trim() || null },
   })
 }
 

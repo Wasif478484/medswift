@@ -7,7 +7,7 @@ import { ORDER_STATES, formatPKR, stockStatus } from '../../src/data'
 import { Badge, PortalHeader } from '../../src/components'
 import { Icon } from '../../src/icons'
 import type { IconName } from '../../src/icons'
-import { runPharmacyAction, setStoreStatus, updateStock } from './actions'
+import { runPharmacyAction, setStoreStatus, updatePharmacyProfile, updateStock } from './actions'
 import { approvePrescription, rejectPrescription } from './rx-actions'
 import { approvePrescriptionWithCart } from './rx-cart-actions'
 
@@ -31,6 +31,23 @@ export interface PharmacyStockRow {
   qty: number
   price: number
   expiry: string
+  expiryDate: string | null
+}
+
+interface ImportPreviewRow {
+  line: number
+  medicineId: string
+  qty: number
+  price: number
+  expiryDate: string | null
+  valid: boolean
+  error: string
+}
+
+interface ImportPreview {
+  rows: ImportPreviewRow[]
+  validCount: number
+  errorCount: number
 }
 
 export interface PharmacyRxRow {
@@ -59,6 +76,252 @@ function orderStage(status: number): Exclude<OrderFilter, 'all'> {
   if (status === 2) return 'preparing'
   if (status === 3) return 'ready'
   return 'completed'
+}
+
+function expiryFlag(row: PharmacyStockRow) {
+  if (!row.expiryDate) return null
+  const days = Math.ceil((new Date(row.expiryDate).getTime() - Date.now()) / 86_400_000)
+  if (days < 0) return { label: 'Expired — remove from sale', tone: 'danger' as const }
+  if (days < 30) return { label: `Near expiry · ${days} days`, tone: 'warn' as const }
+  return null
+}
+
+function RejectOrderForm({
+  orderId,
+  pending,
+  onReject,
+}: {
+  orderId: number
+  pending: boolean
+  onReject: (orderId: number, reason: string) => void
+}) {
+  return (
+    <form
+      action={(formData) => onReject(orderId, String(formData.get('reason') ?? ''))}
+      className="portal-order-actions"
+    >
+      <label className="sr-only" htmlFor={`reject-reason-${orderId}`}>
+        Rejection reason for order {orderId}
+      </label>
+      <select
+        id={`reject-reason-${orderId}`}
+        name="reason"
+        className="field-input"
+        defaultValue="Out of stock"
+        disabled={pending}
+      >
+        <option>Out of stock</option>
+        <option>Cannot source</option>
+        <option>Prescription issue</option>
+        <option>Other</option>
+      </select>
+      <button type="submit" className="btn btn-ghost btn-sm" disabled={pending}>
+        Reject &amp; re-route
+      </button>
+    </form>
+  )
+}
+
+function ReadyOrderForm({
+  orderId,
+  pending,
+  onReady,
+}: {
+  orderId: number
+  pending: boolean
+  onReady: (orderId: number, batchNumber: string, packingPhotoUrl: string) => void
+}) {
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <form
+      action={async (formData) => {
+        setError(null)
+        const batchNumber = String(formData.get('batchNumber') ?? '').trim()
+        const file = formData.get('photo')
+        if (!batchNumber || !(file instanceof File) || file.size === 0) {
+          setError('Enter a batch number and choose a packing photo.')
+          return
+        }
+        const payload = new FormData()
+        payload.set('photo', file)
+        try {
+          const response = await fetch(`/api/orders/${orderId}/packing-photo`, {
+            method: 'POST',
+            body: payload,
+          })
+          if (!response.ok) {
+            setError('Packing photo upload failed — JPG, PNG, WebP or PDF under 10 MB.')
+            return
+          }
+          const upload = (await response.json()) as { url?: string }
+          if (!upload.url) {
+            setError('Packing photo upload failed.')
+            return
+          }
+          onReady(orderId, batchNumber, upload.url)
+        } catch {
+          setError('Packing photo upload failed — please retry.')
+        }
+      }}
+      style={{ display: 'grid', gap: 6 }}
+    >
+      <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+        Batch number
+        <input
+          name="batchNumber"
+          className="field-input"
+          maxLength={80}
+          required
+          disabled={pending}
+          placeholder="e.g. BATCH-42"
+        />
+      </label>
+      <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+        Packing photo · JPG, PNG, WebP or PDF · max 10 MB
+        <input
+          name="photo"
+          type="file"
+          className="field-input"
+          accept="image/jpeg,image/png,image/webp,application/pdf"
+          required
+          disabled={pending}
+        />
+      </label>
+      {error && (
+        <span className="panel-sub" role="alert">
+          {error}
+        </span>
+      )}
+      <button type="submit" className="btn btn-ink btn-sm" disabled={pending}>
+        Mark ready
+      </button>
+    </form>
+  )
+}
+
+function StockImportPanel({ onImported }: { onImported: () => void }) {
+  const [csv, setCsv] = useState('')
+  const [preview, setPreview] = useState<ImportPreview | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (dryRun: boolean) => {
+    setBusy(true)
+    setError(null)
+    setPreview(null)
+    try {
+      const response = await fetch('/api/pharmacy/stock/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csv, dryRun }),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        setError(String(data.error ?? 'Import failed'))
+        if (data.rows) setPreview(data)
+      } else if (dryRun) setPreview(data)
+      else {
+        setCsv('')
+        onImported()
+      }
+    } catch {
+      setError('Import failed — please retry.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>Bulk stock import</h2>
+          <span className="panel-sub">medicineId,qty,price,expiryDate · max 500 rows</span>
+        </div>
+      </div>
+      <div style={{ display: 'grid', gap: 8 }}>
+        <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+          CSV file
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            className="field-input"
+            disabled={busy}
+            onChange={async (event) => {
+              const file = event.target.files?.[0]
+              if (file) setCsv(await file.text())
+            }}
+          />
+        </label>
+        <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+          CSV text
+          <textarea
+            className="field-input"
+            rows={4}
+            value={csv}
+            disabled={busy}
+            onChange={(event) => setCsv(event.target.value)}
+            placeholder="medicineId,qty,price,expiryDate"
+          />
+        </label>
+        <div className="portal-order-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={busy || !csv.trim()}
+            onClick={() => submit(true)}
+          >
+            Preview
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={busy || !preview || preview.validCount === 0 || preview.errorCount > 0}
+            onClick={() => submit(false)}
+          >
+            Confirm import
+          </button>
+        </div>
+        {error && (
+          <span className="panel-sub" role="alert">
+            {error}
+          </span>
+        )}
+        {preview && (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th className="num">Line</th>
+                  <th>Medicine</th>
+                  <th className="num">Qty</th>
+                  <th className="num">Price</th>
+                  <th>Expiry</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rows.map((row) => (
+                  <tr key={row.line}>
+                    <td className="num tabular-nums">{row.line}</td>
+                    <td>{row.medicineId}</td>
+                    <td className="num tabular-nums">{row.qty}</td>
+                    <td className="num tabular-nums">{formatPKR(row.price)}</td>
+                    <td className="tabular-nums">{row.expiryDate ?? '—'}</td>
+                    <td>
+                      <Badge tone={row.valid ? 'ok' : 'danger'}>
+                        {row.valid ? 'Ready' : row.error}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
+  )
 }
 
 function RxApproveForm({ rx, stock }: { rx: PharmacyRxRow; stock: PharmacyStockRow[] }) {
@@ -177,6 +440,7 @@ export function PharmacyShell({
   monogram,
   hours,
   initialOpen,
+  profile,
   orders,
   stock,
   prescriptions,
@@ -185,6 +449,15 @@ export function PharmacyShell({
   monogram: string
   hours: string
   initialOpen: boolean
+  profile: {
+    name: string
+    address: string
+    phone: string
+    licenseNumber: string
+    licenseExpiry: string
+    hours: string
+    open: boolean
+  }
   orders: PharmacyOrderRow[]
   stock: PharmacyStockRow[]
   prescriptions: PharmacyRxRow[]
@@ -212,17 +485,37 @@ export function PharmacyShell({
     return stock.filter((row) => row.name.toLowerCase().includes(q))
   }, [stock, stockQuery])
 
-  const runAction = (fn: () => Promise<unknown>, message?: string) => {
+  const runAction = (
+    fn: () => Promise<unknown>,
+    message?: string,
+    errorMessage = 'Action failed — please retry.',
+  ) => {
     startTransition(async () => {
       try {
         await fn()
         if (message) setStatusMessage(message)
         router.refresh()
       } catch {
-        setStatusMessage('Action failed — please retry.')
+        setStatusMessage(errorMessage)
       }
     })
   }
+
+  const rejectOrder = (orderId: number, reason: string) =>
+    runAction(
+      () => runPharmacyAction(orderId, 'reject', { rejectionReason: reason }),
+      'Order rejected and re-routed.',
+    )
+
+  const markReady = (orderId: number, batchNumber: string, packingPhotoUrl: string) =>
+    runAction(
+      async () => {
+        const ready = await runPharmacyAction(orderId, 'ready', { batchNumber, packingPhotoUrl })
+        if (!ready) throw new Error('Missing packing proof')
+      },
+      'Order marked ready.',
+      'Could not mark ready — a batch number and packing photo are required.',
+    )
 
   return (
     <div className="portal">
@@ -398,25 +691,19 @@ export function PharmacyShell({
                                   >
                                     Accept
                                   </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    disabled={pending}
-                                    onClick={() => runAction(() => runPharmacyAction(order.id, 'reject'))}
-                                  >
-                                    Reject &amp; re-route
-                                  </button>
+                                  <RejectOrderForm
+                                    orderId={order.id}
+                                    pending={pending}
+                                    onReject={rejectOrder}
+                                  />
                                 </>
                               )}
                               {order.status === 2 && (
-                                <button
-                                  type="button"
-                                  className="btn btn-ink btn-sm"
-                                  disabled={pending}
-                                  onClick={() => runAction(() => runPharmacyAction(order.id, 'ready'))}
-                                >
-                                  Mark ready
-                                </button>
+                                <ReadyOrderForm
+                                  orderId={order.id}
+                                  pending={pending}
+                                  onReady={markReady}
+                                />
                               )}
                               {order.status === 3 && (
                                 <button
@@ -480,6 +767,89 @@ export function PharmacyShell({
                   </button>
                 </aside>
               </div>
+
+              <section className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Store profile</h2>
+                    <span className="panel-sub">Update the details customers see</span>
+                  </div>
+                </div>
+                <form
+                  action={async (formData) => {
+                    const value = (name: string) => String(formData.get(name) ?? '')
+                    await runAction(
+                      () =>
+                        updatePharmacyProfile(
+                          value('name'),
+                          value('address'),
+                          value('phone'),
+                          value('licenseNumber'),
+                          value('licenseExpiry'),
+                          value('hours'),
+                          formData.get('open') === 'on',
+                        ),
+                      'Store profile updated.',
+                      'Profile update failed — check the required fields.',
+                    )
+                  }}
+                  style={{ display: 'grid', gap: 8 }}
+                >
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                      gap: 8,
+                    }}
+                  >
+                    <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+                      Store name
+                      <input name="name" className="field-input" defaultValue={profile.name} required />
+                    </label>
+                    <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+                      Address
+                      <input name="address" className="field-input" defaultValue={profile.address} required />
+                    </label>
+                    <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+                      Phone
+                      <input name="phone" className="field-input" defaultValue={profile.phone} />
+                    </label>
+                    <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+                      Licence number
+                      <input
+                        name="licenseNumber"
+                        className="field-input"
+                        defaultValue={profile.licenseNumber}
+                      />
+                    </label>
+                    <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+                      Licence expiry
+                      <input
+                        name="licenseExpiry"
+                        type="date"
+                        className="field-input tabular-nums"
+                        defaultValue={profile.licenseExpiry}
+                      />
+                    </label>
+                    <label className="panel-sub" style={{ display: 'grid', gap: 4 }}>
+                      Opening hours
+                      <input name="hours" className="field-input" defaultValue={profile.hours} required />
+                    </label>
+                  </div>
+                  <label className="switch-row switch-row--compact">
+                    <span>
+                      <strong>Accepting orders</strong>
+                      <small>Uncheck to pause new orders</small>
+                    </span>
+                    <input type="checkbox" name="open" className="switch" defaultChecked={profile.open} />
+                  </label>
+                  <div>
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>
+                      Save profile
+                    </button>
+                  </div>
+                </form>
+              </section>
             </>
           )}
 
@@ -554,26 +924,20 @@ export function PharmacyShell({
                               >
                                 Accept
                               </button>
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                disabled={pending}
-                                onClick={() => runAction(() => runPharmacyAction(order.id, 'reject'))}
-                              >
-                                Reject &amp; re-route
-                              </button>
-                            </>
-                          )}
-                          {order.status === 2 && (
-                            <button
-                              type="button"
-                              className="btn btn-ink btn-sm"
-                              disabled={pending}
-                              onClick={() => runAction(() => runPharmacyAction(order.id, 'ready'))}
-                            >
-                              Mark ready
-                            </button>
-                          )}
+                            <RejectOrderForm
+                              orderId={order.id}
+                              pending={pending}
+                              onReject={rejectOrder}
+                            />
+                          </>
+                        )}
+                        {order.status === 2 && (
+                          <ReadyOrderForm
+                            orderId={order.id}
+                            pending={pending}
+                            onReady={markReady}
+                          />
+                        )}
                           {order.status === 3 && (
                             <button
                               type="button"
@@ -594,6 +958,7 @@ export function PharmacyShell({
           )}
 
           {tab === 'inventory' && (
+            <>
             <section className="panel">
               <div className="panel-head panel-head--wrap">
                 <div>
@@ -628,17 +993,27 @@ export function PharmacyShell({
                   <tbody>
                     {filteredStock.map((row) => {
                       const status = stockStatus(row.qty)
+                      const flag = expiryFlag(row)
                       return (
                         <tr key={row.medicineId}>
                           <td><strong>{row.name}</strong></td>
-                          <td>{row.expiry}</td>
+                          <td>
+                            <span className="tabular-nums">{row.expiry}</span>
+                            {flag && (
+                              <div style={{ marginTop: 4 }}>
+                                <Badge tone={flag.tone}>{flag.label}</Badge>
+                              </div>
+                            )}
+                          </td>
                           <td>
                             <span className={`stock-badge stock-badge--${status.tone}`}>
                               <span className="live-dot" aria-hidden="true" />
                               {status.label}
                             </span>
                           </td>
-                          <td className="num" colSpan={3}>
+                          <td className="num tabular-nums">{row.qty}</td>
+                          <td className="num tabular-nums">{formatPKR(row.price)}</td>
+                          <td className="num">
                             <form
                               action={async (formData) => {
                                 await updateStock(
@@ -679,6 +1054,8 @@ export function PharmacyShell({
                 </table>
               </div>
             </section>
+            <StockImportPanel onImported={() => router.refresh()} />
+            </>
           )}
 
           {tab === 'prescriptions' && (

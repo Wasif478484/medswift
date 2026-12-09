@@ -9,7 +9,7 @@ import { ORDER_STATES, formatPKR } from '../../src/data'
 import { StorefrontShell } from '../../src/components'
 import RxConvert from './RxConvert'
 import RxToCartButton from './RxToCartButton'
-import ReorderButton from './ReorderButton'
+import ReorderButton, { QualityReportButton } from './ReorderButton'
 import AddressBook from './AddressBook'
 
 export const dynamic = 'force-dynamic'
@@ -70,6 +70,37 @@ export default async function AccountPage() {
                       />
                     ) : null}
                   </div>
+                  <ul className="portal-order-items">
+                    {order!.lines.map((line, index) => (
+                      <li key={`${line.medicine.id}-${index}`}>
+                        <span>
+                          <strong>{line.medicine.brand || line.medicine.name}</strong>
+                          {line.medicine.manufacturer ? ` · ${line.medicine.manufacturer}` : ''}
+                        </span>
+                        <span>×{line.qty}</span>
+                      </li>
+                    ))}
+                    <li>
+                      <span>Batch number</span>
+                      <span className="order-number tabular-nums">{order!.batchNumber ?? 'Not recorded'}</span>
+                    </li>
+                    <li>
+                      <span>Packing photo</span>
+                      <span>
+                        {order!.packingPhotoUrl ? (
+                          <a
+                            className="text-link"
+                            href={`/api/orders/${order!.id}/packing-photo`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            View photo
+                          </a>
+                        ) : 'No packing photo recorded'}
+                      </span>
+                    </li>
+                  </ul>
+                  <QualityReportButton orderId={order!.id} />
                 </div>
               ))}
             </div>

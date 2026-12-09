@@ -3,17 +3,28 @@
 import { revalidatePath } from 'next/cache'
 import { getDb } from '../../src/db/client'
 import {
+  addMedicine,
+  addPromo,
   addStaff,
   approvePharmacyVerification,
   approveRiderApplication,
   assignPrescriptionToPharmacy,
+  dispatchRider,
+  expirePromo,
   logAdminAction,
   rejectRiderApplication,
   removeStaff,
   requestChanges,
   resolveFlag,
   setStaffRole,
+  togglePromo,
+  updateMedicine,
 } from '../../src/db/admin'
+import {
+  settlePharmacyPayout,
+  settleRiderPayout,
+} from '../../src/db/analytics'
+import { approveQualityClaim } from '../../src/db/quality'
 import { assertRole, isStaffRole } from '../../src/auth-guards'
 
 const PRIMARY_ADMIN_EMAIL = 'admin@medswift.local'
@@ -115,5 +126,86 @@ export async function removeStaffAction(email: string) {
   if (normalizedEmail === PRIMARY_ADMIN_EMAIL) throw new Error('Cannot remove primary admin')
   const db = await audit('removeStaff', 'staff', normalizedEmail)
   await removeStaff(db, normalizedEmail)
+  revalidatePath('/admin')
+}
+
+async function adminDb() {
+  const { session, role } = await assertRole('admin')
+  if (!session.user.email) throw new Error('Admin email required')
+  return { db: await getDb(), email: session.user.email, role }
+}
+
+export async function approveQualityClaimAction(reportId: number) {
+  const { db, email } = await adminDb()
+  await approveQualityClaim(db, reportId, email)
+  revalidatePath('/admin')
+}
+
+export async function addMedicineAction(formData: FormData) {
+  const { db, email, role } = await adminDb()
+  const id = await addMedicine(db, Object.fromEntries(formData))
+  await logAdminAction(db, {
+    actorEmail: email,
+    actorRole: role,
+    action: 'addMedicine',
+    entityType: 'medicine',
+    entityId: id,
+  })
+  revalidatePath('/admin')
+}
+
+export async function updateMedicineAction(id: string, formData: FormData) {
+  const { db, email, role } = await adminDb()
+  await updateMedicine(db, id, Object.fromEntries(formData))
+  await logAdminAction(db, {
+    actorEmail: email,
+    actorRole: role,
+    action: 'updateMedicine',
+    entityType: 'medicine',
+    entityId: id,
+  })
+  revalidatePath('/admin')
+}
+
+export async function addPromoAction(formData: FormData) {
+  const { db, email, role } = await adminDb()
+  const code = await addPromo(db, Object.fromEntries(formData))
+  await logAdminAction(db, {
+    actorEmail: email,
+    actorRole: role,
+    action: 'addPromo',
+    entityType: 'promo',
+    entityId: code,
+  })
+  revalidatePath('/admin')
+}
+
+export async function togglePromoAction(code: string) {
+  const db = await audit('togglePromo', 'promo', code)
+  await togglePromo(db, code)
+  revalidatePath('/admin')
+}
+
+export async function expirePromoAction(code: string) {
+  const db = await audit('expirePromo', 'promo', code)
+  await expirePromo(db, code)
+  revalidatePath('/admin')
+}
+
+export async function dispatchRiderAction(orderId: number, riderId: string, note?: string) {
+  const { db, email } = await adminDb()
+  await dispatchRider(db, orderId, riderId, email, note)
+  revalidatePath('/admin')
+}
+
+export async function settlePharmacyPayoutAction(pharmacyId: string) {
+  const { db, email } = await adminDb()
+  await settlePharmacyPayout(db, pharmacyId, email)
+  revalidatePath('/admin')
+}
+
+export async function settleRiderPayoutAction(riderId: string) {
+  const { db, email } = await adminDb()
+  await settleRiderPayout(db, riderId, email)
   revalidatePath('/admin')
 }

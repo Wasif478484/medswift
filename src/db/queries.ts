@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, ilike, or } from 'drizzle-orm'
+import { and, asc, eq, gt, ilike, isNull, or } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { AREAS, CATEGORIES, etaFor, sortOffers } from '../data'
 import type { AreaId, Category, Form, Medicine, Offer, Pharmacy, SortMode } from '../data'
@@ -120,6 +120,7 @@ export async function getOffers(db: Db, params: GetOffersParams): Promise<Offer[
     eq(pharmacies.verified, true),
     eq(pharmacies.suspended, false),
     gt(stockEntries.qty, 0),
+    or(isNull(stockEntries.expiryDate), gt(stockEntries.expiryDate, new Date()))!,
   ]
 
   if (q) {
@@ -192,6 +193,7 @@ export async function getMedicineDetail(
         eq(pharmacies.verified, true),
         eq(pharmacies.suspended, false),
         gt(stockEntries.qty, 0),
+        or(isNull(stockEntries.expiryDate), gt(stockEntries.expiryDate, new Date()))!,
       ),
     )
 
