@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { ORDER_STATES } from '../../src/data'
 import { Stepper, StorefrontShell } from '../../src/components'
 import { QualityReportButton } from '../account/ReorderButton'
-import type { LatLng } from '../../src/maps/loadGoogleMaps'
+import type { LatLng } from '../../src/maps/geo'
 import { LiveTrackMap } from './LiveTrackMap'
 
 type OrderLine = {

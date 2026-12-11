@@ -12,7 +12,7 @@ import {
   listRiderApplications,
   listStaff,
 } from '../../src/db/admin'
-import { getAdminAnalytics, getAdminPayouts, listAuditLog } from '../../src/db/analytics'
+import { getAdminAnalytics, getAdminPayouts, listAuditLog, listLiveOrders } from '../../src/db/analytics'
 import { getAdminMetrics } from '../../src/db/metrics'
 import { listPrescriptions } from '../../src/db/prescriptions'
 import { AdminShell } from './AdminShell'
@@ -39,6 +39,7 @@ export default async function AdminPage() {
     onlineRiders,
     payouts,
     analytics,
+    liveOrders,
     auditEntries,
   ] = await Promise.all([
     listAllVerifications(db),
@@ -53,6 +54,7 @@ export default async function AdminPage() {
     listOnlineRiders(db),
     getAdminPayouts(db),
     getAdminAnalytics(db),
+    listLiveOrders(db),
     listAuditLog(db),
   ])
 
@@ -108,6 +110,7 @@ export default async function AdminPage() {
       onlineRiders={onlineRiders}
       payouts={payouts}
       analytics={analytics}
+      liveOrders={liveOrders.map((o) => ({ ...o, placedAt: o.placedAt.toISOString() }))}
       auditEntries={auditEntries.map((e) => ({
         id: e.id,
         actorEmail: e.actorEmail,
@@ -120,3 +123,4 @@ export default async function AdminPage() {
     />
   )
 }
+

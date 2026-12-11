@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm'
 import { auditLog, orders, pharmacies, riders, searchMisses } from './schema'
 import { logAudit } from './audit'
 import type { Db } from './types'
@@ -25,6 +25,14 @@ export async function getAdminAnalytics(db: Db) {
     .orderBy(desc(count()))
     .limit(10)
 
+  const [codPending] = await db
+    .select({
+      count: sql<number>`count(*)`,
+      value: sql<number>`coalesce(sum(${orders.total}), 0)`,
+    })
+    .from(orders)
+    .where(eq(orders.paymentStatus, 'cod_pending'))
+
   const paidCount = Number(agg?.paidCount ?? 0)
   const reroutedCount = Number(agg?.reroutedCount ?? 0)
   return {
@@ -34,6 +42,8 @@ export async function getAdminAnalytics(db: Db) {
     rejectionRate: paidCount ? Math.round((reroutedCount / paidCount) * 1000) / 10 : 0,
     paidCount,
     reroutedCount,
+    codPendingCount: Number(codPending?.count ?? 0),
+    codPendingValue: Number(codPending?.value ?? 0),
     topMisses,
   }
 }
@@ -58,15 +68,39 @@ export async function getAdminPayouts(db: Db) {
     .orderBy(pharmacies.name)
 
   const riderPayouts = await db
-    .select({ id: riders.id, name: riders.name, amount: riders.unpaidEarnings })
+    .select({
+      id: riders.id,
+      name: riders.name,
+      amount: riders.unpaidEarnings,
+      cashInHand: riders.cashInHand,
+    })
     .from(riders)
-    .where(gt(riders.unpaidEarnings, 0))
+    .where(or(gt(riders.unpaidEarnings, 0), gt(riders.cashInHand, 0)))
     .orderBy(riders.name)
 
   return {
     pharmacies: pharmacyPayouts.map((p) => ({ ...p, amount: Number(p.amount) })),
     riders: riderPayouts,
   }
+}
+
+// Recent COD + paid orders for the admin live-orders view.
+export async function listLiveOrders(db: Db, limit = 25) {
+  return db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      status: orders.status,
+      paymentStatus: orders.paymentStatus,
+      total: orders.total,
+      pharmacyName: pharmacies.name,
+      placedAt: orders.placedAt,
+    })
+    .from(orders)
+    .innerJoin(pharmacies, eq(orders.pharmacyId, pharmacies.id))
+    .where(inArray(orders.paymentStatus, ['cod_pending', ...PAID_STATUSES]))
+    .orderBy(desc(orders.placedAt))
+    .limit(limit)
 }
 
 export async function settlePharmacyPayout(db: Db, pharmacyId: string, actorEmail: string) {

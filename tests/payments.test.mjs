@@ -31,7 +31,10 @@ test('expired unpaid reservations release stock exactly once', async () => {
     .where(and(eq(stockEntries.pharmacyId, 'amin'), eq(stockEntries.medicineId, 'panadol-500'))))[0].qty
   const afterOrder = await qty()
 
-  await db.update(orders).set({ reservationExpiresAt: new Date(Date.now() - 60_000) }).where(eq(orders.id, order.id))
+  // Simulate an abandoned online payment: COD orders are not reservation-held.
+  await db.update(orders)
+    .set({ reservationExpiresAt: new Date(Date.now() - 60_000), paymentStatus: 'pending_payment' })
+    .where(eq(orders.id, order.id))
   assert.equal(await releaseExpiredReservations(db), 1)
   assert.equal(await qty(), afterOrder + 2)
   const [row] = await db.select().from(orders).where(eq(orders.id, order.id))
@@ -62,6 +65,6 @@ test('paid or unexpired orders are never released', async () => {
   assert.equal(await releaseExpiredReservations(db), 0)
   const [futureRow] = await db.select().from(orders).where(eq(orders.id, future.id))
   const [paidRow] = await db.select().from(orders).where(eq(orders.id, paid.id))
-  assert.equal(futureRow.paymentStatus, 'pending_payment')
+  assert.equal(futureRow.paymentStatus, 'cod_pending')
   assert.equal(paidRow.paymentStatus, 'paid')
 })

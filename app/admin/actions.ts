@@ -25,6 +25,7 @@ import {
   settleRiderPayout,
 } from '../../src/db/analytics'
 import { approveQualityClaim } from '../../src/db/quality'
+import { settleRiderCash } from '../../src/db/riders'
 import { assertRole, isStaffRole } from '../../src/auth-guards'
 
 const PRIMARY_ADMIN_EMAIL = 'admin@medswift.local'
@@ -207,5 +208,11 @@ export async function settlePharmacyPayoutAction(pharmacyId: string) {
 export async function settleRiderPayoutAction(riderId: string) {
   const { db, email } = await adminDb()
   await settleRiderPayout(db, riderId, email)
+  revalidatePath('/admin')
+}
+
+export async function settleRiderCashAction(riderId: string) {
+  const { db, email } = await adminDb()
+  await settleRiderCash(db, riderId, email)
   revalidatePath('/admin')
 }

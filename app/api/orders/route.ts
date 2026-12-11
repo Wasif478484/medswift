@@ -1,13 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { and, eq, isNull } from 'drizzle-orm'
 import { auth } from '../../../src/auth'
 import { claimsFromRequest } from '../../../src/auth-mobile'
 import { getDb } from '../../../src/db/client'
 import { createOrder, getOrder, placeOrderOnce } from '../../../src/db/orders'
 import { releaseExpiredReservations } from '../../../src/db/payments'
 import { isValidCoords } from '../../../src/pricing'
-import { createSafepayCheckoutUrl, createSafepayTracker, isSafepayConfigured } from '../../../src/payments/safepay'
-import { orders } from '../../../src/db/schema'
+import { notifyPharmacyOrderPlaced } from '../../../src/db/notifications'
 import { listCustomerOrderIds } from '../../../src/db/customers'
 
 export async function GET(request: Request) {
@@ -43,22 +41,14 @@ export async function POST(request: Request) {
 
   const validated = validateOrderBody(body)
   if (!validated.ok) return Response.json({ error: validated.error }, { status: 400 })
-  // Online payment is Safepay-only. In production, refuse to reserve stock without a configured gateway.
-  if (validated.payment !== 'online') {
-    return Response.json({ error: 'Only online payment via Safepay is available' }, { status: 400 })
-  }
-  const safepayReady = isSafepayConfigured()
-  if (!safepayReady && process.env.NODE_ENV === 'production') {
-    return Response.json({ error: 'Online payment is not configured' }, { status: 503 })
-  }
-  if (safepayReady && !validated.deliveryAddress) {
+  if (!validated.deliveryAddress) {
     return Response.json({ error: 'A delivery address is required' }, { status: 400 })
   }
 
   const buildInput = () => ({
     pharmacyId: validated.pharmacyId,
     area: validated.area,
-    payment: 'card' as const,
+    payment: 'cod' as const,
     customerEmail: caller,
     customerLat: validated.customerLat,
     customerLng: validated.customerLng,
@@ -70,35 +60,11 @@ export async function POST(request: Request) {
   const db = await getDb()
   await releaseExpiredReservations(db).catch(() => {})
 
-  const attachCheckout = async (order: Awaited<ReturnType<typeof createOrder>>) => {
-    if (!order) return order
-    if (!safepayReady) return { ...order, orderId: order.id, checkoutUrl: null }
-    const row = await db
-      .select({ paymentStatus: orders.paymentStatus, paymentTracker: orders.paymentTracker })
-      .from(orders)
-      .where(eq(orders.id, order.id))
-      .then((r) => r[0])
-    if (!row || row.paymentStatus === 'paid') return { ...order, orderId: order.id, checkoutUrl: null }
-
-    let tracker = row.paymentTracker
-    if (!tracker) {
-      tracker = await createSafepayTracker({ amountPkr: order.total, orderId: order.id })
-      // Conditional write: concurrent replays keep the first tracker, never two live sessions.
-      const updated = await db
-        .update(orders)
-        .set({ paymentTracker: tracker })
-        .where(and(eq(orders.id, order.id), isNull(orders.paymentTracker)))
-        .returning()
-      tracker = updated[0]?.paymentTracker ?? tracker
-    }
-
-    const origin = process.env.AUTH_URL || new URL(request.url).origin
-    const checkoutUrl = await createSafepayCheckoutUrl({
-      tracker,
-      redirectUrl: `${origin}/track?id=${order.id}&token=${order.trackToken}`,
-      cancelUrl: `${origin}/checkout`,
-    })
-    return { ...order, orderId: order.id, checkoutUrl }
+  // COD orders are ready for the pharmacy immediately; notify once per order.
+  const finalize = async (order: Awaited<ReturnType<typeof createOrder>>) => {
+    if (!order?.pharmacy) return order
+    await notifyPharmacyOrderPlaced(db, order.pharmacy.id, order.id, order.orderNumber).catch(() => {})
+    return order
   }
 
   // Scope keys per caller; requestHash separately pins replays to the original body.
@@ -128,11 +94,7 @@ export async function POST(request: Request) {
       }
       return respond({ error: 'Could not place order' }, 400)
     }
-    try {
-      return respond(await attachCheckout(order))
-    } catch {
-      return respond({ error: 'Could not start online payment' }, 502)
-    }
+    return respond(await finalize(order))
   }
 
   let order
@@ -141,11 +103,7 @@ export async function POST(request: Request) {
   } catch {
     return respond({ error: 'Could not place order' }, 400)
   }
-  try {
-    return respond(await attachCheckout(order))
-  } catch {
-    return respond({ error: 'Could not start online payment' }, 502)
-  }
+  return respond(await finalize(order))
 }
 
 const AREA_IDS = ['gulshan', 'dha', 'clifton'] as const
@@ -154,8 +112,11 @@ function validateOrderBody(body: unknown) {
   const b = (body ?? {}) as Record<string, unknown>
   const pharmacyId = typeof b.pharmacyId === 'string' && b.pharmacyId.trim() ? b.pharmacyId.trim() : ''
   const area = typeof b.area === 'string' && (AREA_IDS as readonly string[]).includes(b.area) ? (b.area as (typeof AREA_IDS)[number]) : 'gulshan'
-  if (b.payment === 'cod') return { ok: false as const, error: 'Cash on delivery is unavailable' }
-  const payment = 'online' as const
+  const requestedPayment = typeof b.payment === 'string' ? b.payment : 'cod'
+  if (requestedPayment !== 'cod') {
+    return { ok: false as const, error: 'Cash on delivery is the only available payment method' }
+  }
+  const payment = 'cod' as const
   if (!pharmacyId) return { ok: false as const, error: 'pharmacyId required' }
   if (!Array.isArray(b.lines) || b.lines.length === 0) return { ok: false as const, error: 'lines required' }
   if (b.lines.length > 50) return { ok: false as const, error: 'too many lines' }

@@ -1,5 +1,8 @@
 import { deliveryFee, freeDeliveryOver } from './data'
 
+// A rider may hold at most this much collected COD cash before an admin settles it.
+export const MAX_RIDER_CASH_IN_HAND = 15000
+
 export interface Coords {
   lat: number
   lng: number

@@ -1,13 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import type { Map as LeafletMap, Marker as LeafletMarker, Polyline as LeafletPolyline } from 'leaflet'
 import { RouteMap } from '../../src/components'
-import {
-  KARACHI_CENTER,
-  loadGoogleMaps,
-  mapsDirectionsUrl,
-} from '../../src/maps/loadGoogleMaps'
-import type { GoogleMapsApi, LatLng } from '../../src/maps/loadGoogleMaps'
+import { KARACHI_CENTER, mapsDirectionsUrl, OSM_ATTRIBUTION, OSM_TILE_URL } from '../../src/maps/geo'
+import type { LatLng } from '../../src/maps/geo'
+import { fallbackRoute, osrmUrl, parseOsrmRoute } from '../../src/maps/route'
+import type { RouteResult } from '../../src/maps/route'
 import { mapPoints, polylinePath } from '../../src/track'
 
 export type TrackOrder = {
@@ -32,92 +31,122 @@ function cssVar(element: HTMLElement, name: string): string {
 }
 
 export function LiveTrackMap({ order }: { order: TrackOrder | null }) {
-  const [api, setApi] = useState<GoogleMapsApi | null | undefined>(undefined)
+  const [mapReady, setMapReady] = useState(false)
+  const [route, setRoute] = useState<RouteResult | null>(null)
   const mapEl = useRef<HTMLDivElement | null>(null)
-  const map = useRef<any>(null)
-  const markers = useRef<Record<string, any>>({})
-  const line = useRef<any>(null)
-  const fitted = useRef<string>('')
+  const map = useRef<LeafletMap | null>(null)
+  const markers = useRef<Record<string, LeafletMarker>>({})
+  const line = useRef<LeafletPolyline | null>(null)
+  const fitted = useRef('')
+  const lastRouteSignature = useRef('')
+
+  const pins = mapPoints(order ?? {})
+  const inputPath = polylinePath(pins)
 
   useEffect(() => {
-    let active = true
-    loadGoogleMaps().then((loaded) => {
-      if (active) setApi(loaded)
-    })
+    let cancelled = false
+    let cleanup: (() => void) | undefined
+    void import('leaflet').then((mod) => {
+      if (cancelled || !mapEl.current) return
+      const L = ((mod as unknown as { default?: typeof import('leaflet') }).default ??
+        mod) as typeof import('leaflet')
+      const instance = L.map(mapEl.current, { center: [KARACHI_CENTER.lat, KARACHI_CENTER.lng], zoom: 12 })
+      L.tileLayer(OSM_TILE_URL, { attribution: OSM_ATTRIBUTION, maxZoom: 19 }).addTo(instance)
+      map.current = instance
+      setMapReady(true)
+      cleanup = () => {
+        instance.remove()
+        map.current = null
+        markers.current = {}
+        line.current = null
+      }
+    }).catch(() => {})
     return () => {
-      active = false
+      cancelled = true
+      cleanup?.()
     }
   }, [])
 
+  // Road polyline + ETA from OSRM; fall back to straight line + Haversine.
   useEffect(() => {
-    if (!api || !mapEl.current) return
-    const maps = api.maps
-    if (!map.current) {
-      map.current = new maps.Map(mapEl.current, {
-        center: KARACHI_CENTER,
-        zoom: 12,
-        mapTypeControl: false,
-        streetViewControl: false,
-        fullscreenControl: false,
+    const signature = inputPath.map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join('|')
+    if (signature === lastRouteSignature.current) return
+    lastRouteSignature.current = signature
+    if (inputPath.length < 2) {
+      setRoute(null)
+      return
+    }
+    setRoute(fallbackRoute(inputPath))
+    const controller = new AbortController()
+    const url = osrmUrl(inputPath)
+    if (!url) return
+    fetch(url, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const parsed = parseOsrmRoute(json)
+        if (parsed) setRoute(parsed)
       })
-    }
+      .catch(() => {})
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inputPath.map((p) => `${p.lat},${p.lng}`).join('|')])
 
-    const points = mapPoints(order ?? {})
-    for (const kind of ['pharmacy', 'customer', 'rider'] as const) {
-      const position = points[kind]
-      const marker = markers.current[kind]
-      if (!position) {
-        marker?.setMap(null)
-        delete markers.current[kind]
-      } else if (marker) {
-        marker.setPosition(position)
-      } else {
-        markers.current[kind] = new maps.Marker({
-          map: map.current,
-          position,
-          title: PIN_LABEL[kind],
-        })
+  useEffect(() => {
+    if (!mapReady || !map.current) return
+    const instance = map.current
+    void import('leaflet').then((mod) => {
+      const L = ((mod as unknown as { default?: typeof import('leaflet') }).default ??
+        mod) as typeof import('leaflet')
+      if (!map.current) return
+      const iconFor = (kind: string) =>
+        L.divIcon({ className: `map-pin map-pin--${kind}`, iconSize: [18, 18], iconAnchor: [9, 9] })
+
+      for (const kind of ['pharmacy', 'customer', 'rider'] as const) {
+        const position = pins[kind]
+        const existing = markers.current[kind]
+        if (!position) {
+          existing?.remove()
+          delete markers.current[kind]
+        } else if (existing) {
+          existing.setLatLng([position.lat, position.lng])
+        } else {
+          markers.current[kind] = L.marker([position.lat, position.lng], { icon: iconFor(kind) })
+            .addTo(instance)
+            .bindTooltip(PIN_LABEL[kind], { direction: 'top' })
+        }
       }
-    }
 
-    const path = polylinePath(points)
-    if (path.length > 1) {
-      if (line.current) {
-        line.current.setPath(path)
+      const path = route?.path ?? inputPath
+      if (path.length > 1) {
+        const color = cssVar(mapEl.current!, '--brand') || undefined
+        if (line.current) {
+          line.current.setLatLngs(path.map((p) => [p.lat, p.lng] as [number, number]))
+        } else {
+          line.current = L.polyline(path.map((p) => [p.lat, p.lng] as [number, number]), {
+            weight: 5,
+            opacity: 0.85,
+            ...(color ? { color } : {}),
+          }).addTo(instance)
+        }
       } else {
-        const routeColor = cssVar(mapEl.current, '--brand')
-        line.current = new maps.Polyline({
-          map: map.current,
-          path,
-          strokeOpacity: 0.85,
-          strokeWeight: 5,
-          ...(routeColor ? { strokeColor: routeColor } : {}),
-        })
+        line.current?.remove()
+        line.current = null
       }
-    } else {
-      line.current?.setMap(null)
-      line.current = null
-    }
 
-    // Re-fit only when the shape of the route actually changed, not on every poll.
-    const signature = path.map((point) => `${point.lat.toFixed(4)},${point.lng.toFixed(4)}`).join('|')
-    if (signature !== fitted.current) {
-      fitted.current = signature
-      if (path.length === 0) {
-        map.current.setCenter(KARACHI_CENTER)
-        map.current.setZoom(12)
-      } else if (path.length === 1) {
-        map.current.setCenter(path[0])
-        map.current.setZoom(14)
-      } else {
-        const bounds = new maps.LatLngBounds()
-        for (const point of path) bounds.extend(point)
-        map.current.fitBounds(bounds, 48)
+      const signature = path.map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join('|')
+      if (signature !== fitted.current) {
+        fitted.current = signature
+        if (path.length === 0) {
+          instance.setView([KARACHI_CENTER.lat, KARACHI_CENTER.lng], 12)
+        } else if (path.length === 1) {
+          instance.setView([path[0].lat, path[0].lng], 14)
+        } else {
+          instance.fitBounds(path.map((p) => [p.lat, p.lng]), { padding: [40, 40] })
+        }
       }
-    }
-  }, [api, order])
+    })
+  }, [mapReady, pins, route, inputPath])
 
-  const pins = mapPoints(order ?? {})
   const pinLabels = [
     pins.pharmacy ? `Pharmacy${order?.pharmacy?.name ? ` (${order.pharmacy.name})` : ''}` : null,
     pins.customer ? 'Delivery address' : null,
@@ -130,11 +159,12 @@ export function LiveTrackMap({ order }: { order: TrackOrder | null }) {
   const pharmacyAddress = order?.pharmacyLocation?.address ?? order?.pharmacy?.address
   const customerAddress = order?.deliveryAddress?.addressLine
   const progress = Math.min(100, ((order?.status ?? 0) / 5) * 100)
+  const etaMin = route?.etaMin ?? order?.etaMin
 
   return (
     <div className="map-card">
-      {api ? (
-        <div ref={mapEl} className="route-map" role="img" aria-label={mapLabel} />
+      {mapReady ? (
+        <div ref={mapEl} className="leaflet-map" role="img" aria-label={mapLabel} />
       ) : (
         <RouteMap
           progress={progress}
@@ -144,29 +174,17 @@ export function LiveTrackMap({ order }: { order: TrackOrder | null }) {
       )}
       <div className="map-card-foot">
         <p className="track-note" style={{ padding: 0 }}>
-          {api ? mapLabel : 'Live map unavailable. '}
-          {order?.etaMin != null
-            ? `Estimated arrival ~${order.etaMin} min (estimate, not a promise).`
-            : ''}
+          {mapReady ? mapLabel : 'Map loading. '}
+          {etaMin != null ? `Estimated arrival ~${etaMin} min (estimate, not a promise).` : ''}
         </p>
         <div className="map-card-actions">
           {pharmacyAddress ? (
-            <a
-              className="btn btn-ghost btn-sm"
-              href={mapsDirectionsUrl(pharmacyAddress)}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a className="btn btn-ghost btn-sm" href={mapsDirectionsUrl(pharmacyAddress)} target="_blank" rel="noreferrer">
               Pharmacy directions
             </a>
           ) : null}
           {customerAddress ? (
-            <a
-              className="btn btn-ghost btn-sm"
-              href={mapsDirectionsUrl(customerAddress)}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a className="btn btn-ghost btn-sm" href={mapsDirectionsUrl(customerAddress)} target="_blank" rel="noreferrer">
               Delivery address
             </a>
           ) : null}

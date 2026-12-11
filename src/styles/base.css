@@ -2263,3 +2263,38 @@
     animation: none;
   }
 }
+
+.leaflet-map {
+  height: 300px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  z-index: 0;
+}
+
+.map-pin {
+  border-radius: 50%;
+  border: 3px solid var(--surface);
+  background: var(--brand);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.map-pin--pharmacy { background: var(--brand-deep); }
+.map-pin--customer { background: var(--accent); }
+.map-pin--rider { background: var(--success); }
+
+.map-search-results {
+  display: grid;
+  gap: 8px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.map-search-results .text-link {
+  text-align: left;
+}
+

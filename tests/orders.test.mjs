@@ -33,7 +33,7 @@ test('places an order, reserves stock and returns a sequential number', async ()
   assert.equal(line?.qty, 2)
 
   const reloaded = await getOrder(db, order.id)
-  assert.equal(reloaded?.status, 0)
+  assert.equal(reloaded?.status, 1)
   assert.equal(reloaded?.total, 2 * 145 + deliveryFee)
 })
 

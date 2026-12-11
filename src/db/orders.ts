@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { and, eq, gt, gte, isNull, or, sql } from 'drizzle-orm'
 import { freeDeliveryOver } from '../data'
 import type { AreaId, PaymentMethod } from '../data'
-import { deliveryFeeFor, haversineKm, isValidCoords, riderPayoutFor } from '../pricing'
+import { deliveryFeeFor, haversineKm, isValidCoords, MAX_RIDER_CASH_IN_HAND, riderPayoutFor } from '../pricing'
 import type { Coords } from '../pricing'
 import { calculatePromoDiscount } from '../promo'
 import { createNotification } from './notifications'
@@ -135,7 +135,6 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
   const deliveryPayout = riderPayoutFor(distanceKm)
   const commissionAmount = Math.round(subtotal * store.commissionRate)
   const deliveryOtp = String(randomInt(1000, 10000))
-  const reservationExpiresAt = new Date(Date.now() + 15 * 60 * 1000)
   const draftNumber = `pending-${randomUUID()}`
 
   const [inserted] = await tx
@@ -143,8 +142,8 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
     .values({
       pharmacyId: input.pharmacyId,
       area: input.area,
-      payment: input.payment,
-      status: 0,
+      payment: 'cod',
+      status: 1,
       subtotal,
       fee,
       total,
@@ -159,8 +158,8 @@ export async function createOrderWithTx(tx: DbTx, input: PlaceOrderInput): Promi
       commissionAmount,
       discountAmount,
       promoCode,
-      paymentStatus: 'pending_payment',
-      reservationExpiresAt,
+      // COD: nothing is owed to the gateway; cash is collected at delivery.
+      paymentStatus: 'cod_pending',
     })
     .returning()
 
@@ -321,11 +320,16 @@ export async function getOrder(db: Db, id: number | string) {
 }
 
 export async function listOrdersForPharmacy(db: Db, pharmacyId: string) {
-  // Only paid orders enter the pharmacy fulfilment queue.
+  // COD orders awaiting cash and already-paid orders both enter the fulfilment queue.
   const rows = await db
     .select()
     .from(orders)
-    .where(and(eq(orders.pharmacyId, pharmacyId), eq(orders.paymentStatus, 'paid')))
+    .where(
+      and(
+        eq(orders.pharmacyId, pharmacyId),
+        or(eq(orders.paymentStatus, 'cod_pending'), eq(orders.paymentStatus, 'paid')),
+      ),
+    )
   const result = []
   for (const order of rows) {
     result.push(await getOrder(db, order.id))
@@ -484,6 +488,11 @@ export async function riderAccept(
   if (order.riderId && order.riderId !== riderId) return null
   // Rider confirms seal integrity at pickup.
   if (opts.sealConfirmed !== true) return null
+  // Cash cap: an admin must settle collected COD before more deliveries are accepted.
+  const rider = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId)).then((r) => r[0])
+  if (rider && rider.cashInHand >= MAX_RIDER_CASH_IN_HAND) {
+    throw new Error('Cash-in-hand limit reached. Ask an admin to settle your cash before accepting more deliveries.')
+  }
   const updated = await db
     .update(orders)
     .set({ status: 4, riderId })
@@ -505,22 +514,29 @@ export async function riderAdvance(
   const record = await db.select().from(orders).where(eq(orders.id, order.id)).then((r) => r[0])
   // The 4-digit delivery OTP, stored at checkout, is the proof of delivery.
   if (!record?.deliveryOtp || !opts.otp || record.deliveryOtp !== opts.otp.trim()) return null
+  const now = new Date()
   const updated = await db
     .update(orders)
-    .set({ status: 5 })
+    .set({
+      status: 5,
+      codCollected: true,
+      codCollectedAt: now,
+      paymentStatus: 'paid',
+      paidAt: now,
+    })
     .where(and(eq(orders.id, order.id), eq(orders.status, 4), eq(orders.riderId, riderId)))
     .returning()
   if (!updated[0]) return null
   const payout = record.deliveryPayout
-  if (payout > 0) {
-    await db
-      .update(ridersTable)
-      .set({
-        unpaidEarnings: sql`${ridersTable.unpaidEarnings} + ${payout}`,
-        totalEarnings: sql`${ridersTable.totalEarnings} + ${payout}`,
-      })
-      .where(eq(ridersTable.id, riderId))
-  }
+  // The rider now holds the collected cash until an admin settles it.
+  await db
+    .update(ridersTable)
+    .set({
+      cashInHand: sql`${ridersTable.cashInHand} + ${order.total}`,
+      unpaidEarnings: sql`${ridersTable.unpaidEarnings} + ${payout}`,
+      totalEarnings: sql`${ridersTable.totalEarnings} + ${payout}`,
+    })
+    .where(eq(ridersTable.id, riderId))
   await notifyOrderCustomer(db, order.id, 'Delivered', 'Your order has been delivered.')
   return getOrder(db, order.id)
 }

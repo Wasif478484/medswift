@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { ORDER_STATES, formatPKR } from '../../src/data'
+import { MAX_RIDER_CASH_IN_HAND } from '../../src/pricing'
 import { Badge, PortalHeader } from '../../src/components'
 import { Icon } from '../../src/icons'
 import { acceptRiderJob, advanceRiderJob, listReadyOrdersAction } from './actions'
@@ -28,12 +29,15 @@ export function RiderView({
   initialOrders,
   email,
   initialOnline,
+  initialCashInHand,
 }: {
   initialOrders: Order[]
   email: string
   initialOnline: boolean
+  initialCashInHand: number
 }) {
   const [online, setOnline] = useState(initialOnline)
+  const [cashInHand, setCashInHand] = useState(initialCashInHand)
   const [orders, setOrders] = useState(initialOrders)
   const [sealChecked, setSealChecked] = useState<Record<number, boolean>>({})
   const [otp, setOtp] = useState<Record<number, string>>({})
@@ -131,6 +135,15 @@ export function RiderView({
           <div className="kpi">
             <span className="kpi-label">Out for delivery</span>
             <strong className="tabular-nums">{activeCount}</strong>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">Cash in hand</span>
+            <strong className="tabular-nums">{formatPKR(cashInHand)}</strong>
+            {cashInHand >= MAX_RIDER_CASH_IN_HAND ? (
+              <span className="promo-error" role="alert">Limit reached: hand cash to admin before accepting more.</span>
+            ) : cashInHand >= MAX_RIDER_CASH_IN_HAND * 0.8 ? (
+              <span className="kpi-label">Near the {formatPKR(MAX_RIDER_CASH_IN_HAND)} limit</span>
+            ) : null}
           </div>
         </div>
 
@@ -239,6 +252,7 @@ export function RiderView({
                                 return
                               }
                               setJobError(order.id, null)
+                              if (result.cashInHand !== undefined) setCashInHand(result.cashInHand)
                               await refresh()
                             } catch {
                               setJobError(order.id, 'Could not update this job. Try again.')
@@ -286,6 +300,7 @@ export function RiderView({
                                 return
                               }
                               setJobError(order.id, null)
+                              if (result.cashInHand !== undefined) setCashInHand(result.cashInHand)
                               setOtp((current) => {
                                 const rest = { ...current }
                                 delete rest[order.id]

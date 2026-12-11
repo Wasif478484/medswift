@@ -40,10 +40,14 @@ export async function POST(request: Request) {
     if (body.sealConfirmed !== true) {
       return NextResponse.json({ error: 'Confirm the seal is intact' }, { status: 400 })
     }
-    const result = await riderAccept(db, Number(body.orderId), identity.riderId, { sealConfirmed: true })
-    return result
-      ? NextResponse.json(result)
-      : NextResponse.json({ error: 'Could not accept this pickup' }, { status: 400 })
+    try {
+      const result = await riderAccept(db, Number(body.orderId), identity.riderId, { sealConfirmed: true })
+      return result
+        ? NextResponse.json(result)
+        : NextResponse.json({ error: 'Could not accept this pickup' }, { status: 400 })
+    } catch (err) {
+      return NextResponse.json({ error: (err as Error).message }, { status: 409 })
+    }
   }
   if (body.action === 'advance') {
     if (typeof body.otp !== 'string' || !/^\d{4}$/.test(body.otp)) {

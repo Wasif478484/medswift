@@ -216,6 +216,8 @@ export const orders = pgTable(
     customerLng: real('customer_lng'),
     deliveryOtp: text('delivery_otp'),
     paymentStatus: text('payment_status').notNull().default('pending_payment'),
+    codCollected: boolean('cod_collected').notNull().default(false),
+    codCollectedAt: timestamp('cod_collected_at', { mode: 'date' }),
     paymentTracker: text('payment_tracker'),
     paymentRef: text('payment_ref'),
     paidAt: timestamp('paid_at', { mode: 'date' }),
@@ -331,6 +333,7 @@ export const riders = pgTable('riders', {
   lastLocationAt: timestamp('last_location_at', { mode: 'date' }),
   unpaidEarnings: integer('unpaid_earnings').notNull().default(0),
   totalEarnings: integer('total_earnings').notNull().default(0),
+  cashInHand: integer('cash_in_hand').notNull().default(0),
 })
 
 export const riderApplications = pgTable(

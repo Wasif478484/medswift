@@ -25,16 +25,19 @@ test('expired stock is excluded from offers and cannot be ordered', async () => 
   await assert.rejects(() => newOrder(db), /stock/i)
 })
 
-test('pharmacy queue shows only paid orders', async () => {
+test('pharmacy queue includes COD pending and paid orders, not cancelled ones', async () => {
   const db = await createTestDb()
-  const unpaid = await newOrder(db)
+  const cod = await newOrder(db)
   const paid = await newOrder(db)
+  const cancelled = await newOrder(db)
   await db.update(orders).set({ paymentStatus: 'paid' }).where(eq(orders.id, paid.id))
+  await db.update(orders).set({ paymentStatus: 'cancelled' }).where(eq(orders.id, cancelled.id))
 
   const list = await listOrdersForPharmacy(db, 'amin')
   const ids = list.filter(Boolean).map((o) => o.id)
+  assert.ok(ids.includes(cod.id))
   assert.ok(ids.includes(paid.id))
-  assert.ok(!ids.includes(unpaid.id))
+  assert.ok(!ids.includes(cancelled.id))
 })
 
 test('ready requires batch number and private packing photo', async () => {

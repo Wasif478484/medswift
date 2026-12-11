@@ -23,6 +23,7 @@ import {
   setStaffRoleAction,
   settlePharmacyPayoutAction,
   settleRiderPayoutAction,
+  settleRiderCashAction,
   togglePromoAction,
   updateMedicineAction,
 } from './actions'
@@ -135,6 +136,7 @@ export function AdminShell({
   onlineRiders,
   payouts,
   analytics,
+  liveOrders,
   auditEntries,
 }: {
   userEmail: string
@@ -211,7 +213,7 @@ export function AdminShell({
   onlineRiders: { id: string; name: string; email: string }[]
   payouts: {
     pharmacies: { id: string; name: string; amount: number }[]
-    riders: { id: string; name: string; amount: number }[]
+    riders: { id: string; name: string; amount: number; cashInHand: number }[]
   }
   analytics: {
     gmv: number
@@ -220,8 +222,19 @@ export function AdminShell({
     rejectionRate: number
     paidCount: number
     reroutedCount: number
+    codPendingCount: number
+    codPendingValue: number
     topMisses: { query: string; searches: number }[]
   }
+  liveOrders: {
+    id: number
+    orderNumber: string
+    status: number
+    paymentStatus: string
+    total: number
+    pharmacyName: string
+    placedAt: string
+  }[]
   auditEntries: AuditEntry[]
 }) {
   const router = useRouter()
@@ -245,7 +258,7 @@ export function AdminShell({
         if (msg) setNotice(msg)
         router.refresh()
       } catch {
-        setNotice('Action failed — check input and retry.')
+        setNotice('Action failed â€” check input and retry.')
       }
     })
   }
@@ -374,7 +387,7 @@ export function AdminShell({
                             <div className="portal-order-head">
                               <div>
                                 <strong>{v.pharmacy}</strong>
-                                <span className="portal-order-time">{v.area} · {v.licence}</span>
+                                <span className="portal-order-time">{v.area} Â· {v.licence}</span>
                               </div>
                               <Badge tone="warn">{v.status}</Badge>
                             </div>
@@ -543,13 +556,13 @@ export function AdminShell({
                       <div className="portal-order-head">
                         <div>
                           <strong>{a.name}</strong>
-                          <span className="portal-order-time">{a.applicantEmail} · {a.phone}</span>
+                          <span className="portal-order-time">{a.applicantEmail} Â· {a.phone}</span>
                         </div>
                         <Badge tone="warn">pending</Badge>
                       </div>
                       <div className="portal-order-head" style={{ marginBottom: 0 }}>
                         <span className="panel-sub">
-                          {a.vehicleType} · {a.vehicleNumber} · CNIC {a.cnicNumber}
+                          {a.vehicleType} Â· {a.vehicleNumber} Â· CNIC {a.cnicNumber}
                         </span>
                         <div className="portal-order-actions">
                           <button
@@ -736,7 +749,7 @@ export function AdminShell({
                     <li key={rx.id} className="portal-order">
                       <div className="portal-order-foot" style={{ borderTop: 0, paddingTop: 0 }}>
                         <div>
-                          <strong className="order-number">{rx.id.slice(0, 8)} · {rx.fileName}</strong>
+                          <strong className="order-number">{rx.id.slice(0, 8)} Â· {rx.fileName}</strong>
                           <span>Status: {rx.status}</span>
                         </div>
                         <form
@@ -799,11 +812,11 @@ export function AdminShell({
                             {r.notes && <><br /><span className="panel-sub">{r.notes}</span></>}
                           </td>
                           <td className="mono-cell">{r.reason}</td>
-                          <td className="mono-cell tabular-nums">{r.orderId ?? '—'}</td>
+                          <td className="mono-cell tabular-nums">{r.orderId ?? 'â€”'}</td>
                           <td>
                             {r.photoUrl ? (
                               <a className="text-link" href={r.photoUrl} target="_blank" rel="noreferrer">View</a>
-                            ) : '—'}
+                            ) : 'â€”'}
                           </td>
                           <td>
                             <Badge tone={r.status === 'approved' ? 'ok' : r.status === 'open' ? 'warn' : 'neutral'}>
@@ -816,7 +829,7 @@ export function AdminShell({
                                 type="button"
                                 className="btn btn-primary btn-sm"
                                 disabled={pending}
-                                onClick={() => runAction(() => approveQualityClaimAction(r.id), `Claim approved — ${r.pharmacyName ?? 'pharmacy'} struck.`)}
+                                onClick={() => runAction(() => approveQualityClaimAction(r.id), `Claim approved â€” ${r.pharmacyName ?? 'pharmacy'} struck.`)}
                               >
                                 Approve Claim &amp; Strike Pharmacy
                               </button>
@@ -866,10 +879,10 @@ export function AdminShell({
                       <div className="portal-order-foot" style={{ borderTop: 0, paddingTop: 0 }}>
                         <div>
                           <strong>{m.name}</strong> {m.rx && <Badge tone="warn">Rx</Badge>}
-                          <span>{m.brand} · {m.salt} {m.strength} · {m.form} · {m.pack} · {m.category}</span>
+                          <span>{m.brand} Â· {m.salt} {m.strength} Â· {m.form} Â· {m.pack} Â· {m.category}</span>
                           {(m.manufacturer || m.description || m.storageInstructions) && (
                             <span className="panel-sub">
-                              {[m.manufacturer, m.description, m.storageInstructions].filter(Boolean).join(' · ')}
+                              {[m.manufacturer, m.description, m.storageInstructions].filter(Boolean).join(' Â· ')}
                             </span>
                           )}
                         </div>
@@ -947,9 +960,9 @@ export function AdminShell({
                       <tr key={c.code}>
                         <td className="mono-cell"><strong>{c.code}</strong></td>
                         <td className="tabular-nums">{promoValue(c)}</td>
-                        <td className="num tabular-nums">{c.maxDiscount == null ? '—' : formatPKR(c.maxDiscount)}</td>
-                        <td className="num tabular-nums">{c.minOrder == null ? '—' : formatPKR(c.minOrder)}</td>
-                        <td className="mono-cell tabular-nums">{c.expiresAt?.slice(0, 10) ?? '—'}</td>
+                        <td className="num tabular-nums">{c.maxDiscount == null ? 'â€”' : formatPKR(c.maxDiscount)}</td>
+                        <td className="num tabular-nums">{c.minOrder == null ? 'â€”' : formatPKR(c.minOrder)}</td>
+                        <td className="mono-cell tabular-nums">{c.expiresAt?.slice(0, 10) ?? 'â€”'}</td>
                         <td><Badge tone={c.active ? 'ok' : 'neutral'}>{c.active ? 'active' : 'inactive'}</Badge></td>
                         <td className="num">
                           <div className="portal-order-actions" style={{ justifyContent: 'flex-end' }}>
@@ -980,11 +993,12 @@ export function AdminShell({
           )}
 
           {tab === 'dispatch' && (
+            <>
             <section className="panel">
               <div className="panel-head">
                 <div>
                   <h2>Ready orders awaiting dispatch</h2>
-                  <p className="panel-sub tabular-nums">{readyOrders.length} ready · {onlineRiders.length} riders online</p>
+                  <p className="panel-sub tabular-nums">{readyOrders.length} ready Â· {onlineRiders.length} riders online</p>
                 </div>
               </div>
               {readyOrders.length === 0 ? (
@@ -1000,7 +1014,7 @@ export function AdminShell({
                       <div className="portal-order-foot" style={{ borderTop: 0, paddingTop: 0 }}>
                         <div>
                           <strong className="order-number">{o.orderNumber}</strong>
-                          <span>{o.pharmacyName ?? o.area} · {o.area} · <span className="tabular-nums">{formatPKR(o.total)}</span></span>
+                          <span>{o.pharmacyName ?? o.area} Â· {o.area} Â· <span className="tabular-nums">{formatPKR(o.total)}</span></span>
                         </div>
                         <form
                           action={async (formData) => {
@@ -1028,6 +1042,38 @@ export function AdminShell({
               )}
               {onlineRiders.length === 0 && <p className="panel-sub">No riders are online right now.</p>}
             </section>
+
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Live COD orders</h2>
+                  <p className="panel-sub tabular-nums">{liveOrders.length} recent COD / paid orders</p>
+                </div>
+              </div>
+              {liveOrders.length === 0 ? (
+                <p className="panel-sub">No live COD orders.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>Order</th><th>Pharmacy</th><th>Payment</th><th className="num">Total</th><th>Placed</th></tr>
+                    </thead>
+                    <tbody>
+                      {liveOrders.map((o) => (
+                        <tr key={o.id}>
+                          <td><strong className="order-number">{o.orderNumber}</strong><br /><span className="mono-cell">status {o.status}</span></td>
+                          <td>{o.pharmacyName}</td>
+                          <td>{o.paymentStatus}</td>
+                          <td className="num tabular-nums">{formatPKR(o.total)}</td>
+                          <td className="tabular-nums">{new Date(o.placedAt).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+            </>
           )}
 
           {tab === 'payouts' && (
@@ -1076,15 +1122,16 @@ export function AdminShell({
                 <div className="table-wrap">
                   <table className="data-table">
                     <thead>
-                      <tr><th>Rider</th><th className="num">Unpaid earnings</th><th className="num">Action</th></tr>
+                      <tr><th>Rider</th><th className="num">Unpaid earnings</th><th className="num">Cash in hand</th><th className="num">Action</th></tr>
                     </thead>
                     <tbody>
                       {payouts.riders.length === 0 ? (
-                        <tr><td colSpan={3} className="panel-sub">No unpaid rider earnings.</td></tr>
+                        <tr><td colSpan={4} className="panel-sub">No unpaid rider earnings or cash.</td></tr>
                       ) : payouts.riders.map((r) => (
                         <tr key={r.id}>
                           <td><strong>{r.name}</strong><br /><span className="mono-cell">{r.id}</span></td>
                           <td className="num tabular-nums">{formatPKR(r.amount)}</td>
+                          <td className="num tabular-nums">{formatPKR(r.cashInHand)}</td>
                           <td className="num">
                             <button
                               type="button"
@@ -1093,6 +1140,14 @@ export function AdminShell({
                               onClick={() => runAction(() => settleRiderPayoutAction(r.id), `Settled ${r.name}.`)}
                             >
                               Mark Payout Settled
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              disabled={pending || r.cashInHand === 0}
+                              onClick={() => runAction(() => settleRiderCashAction(r.id), `Settled cash for ${r.name}.`)}
+                            >
+                              Mark Cash Settled
                             </button>
                           </td>
                         </tr>
@@ -1120,12 +1175,17 @@ export function AdminShell({
                   <strong className="order-number tabular-nums">{formatPKR(analytics.aov)}</strong>
                 </div>
                 <div className="kpi">
+                  <span className="kpi-label">COD pending</span>
+                  <strong className="order-number tabular-nums">{formatPKR(analytics.codPendingValue)}</strong>
+                  <span className="kpi-label tabular-nums">{analytics.codPendingCount} orders</span>
+                </div>
+                <div className="kpi">
                   <span className="kpi-label">Pharmacy rejection rate</span>
                   <strong className="order-number tabular-nums">{analytics.rejectionRate}%</strong>
                 </div>
               </div>
               <p className="panel-sub tabular-nums">
-                Based on {analytics.paidCount} paid orders · {analytics.reroutedCount} re-routed.
+                Based on {analytics.paidCount} paid orders Â· {analytics.reroutedCount} re-routed.
               </p>
               <section className="panel" style={{ marginTop: 16 }}>
                 <div className="panel-head">
@@ -1201,10 +1261,10 @@ export function AdminShell({
                       <tr key={e.id}>
                         <td>
                           <strong>{e.actorEmail ?? 'system'}</strong>
-                          <br /><span className="panel-sub">{e.actorRole ?? '—'}</span>
+                          <br /><span className="panel-sub">{e.actorRole ?? 'â€”'}</span>
                         </td>
                         <td className="mono-cell">{e.action}</td>
-                        <td className="mono-cell">{e.entityType}{e.entityId ? ` · ${e.entityId}` : ''}</td>
+                        <td className="mono-cell">{e.entityType}{e.entityId ? ` Â· ${e.entityId}` : ''}</td>
                         <td className="mono-cell tabular-nums">{e.createdAt.slice(0, 19).replace('T', ' ')}</td>
                       </tr>
                     ))}
@@ -1218,3 +1278,4 @@ export function AdminShell({
     </div>
   )
 }
+

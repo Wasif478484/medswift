@@ -18,6 +18,7 @@ export default async function RiderPage() {
       initialOrders={orders as any}
       email={session.user.email ?? ''}
       initialOnline={rider?.online ?? false}
+      initialCashInHand={rider?.cashInHand ?? 0}
     />
   )
 }

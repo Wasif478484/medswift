@@ -3,6 +3,7 @@ import { IBM_Plex_Mono, Schibsted_Grotesk } from 'next/font/google'
 import Script from 'next/script'
 import { CartProvider } from './providers'
 import { isDemoMode } from '../src/demo'
+import 'leaflet/dist/leaflet.css'
 import '../src/index.css'
 
 const sans = Schibsted_Grotesk({
