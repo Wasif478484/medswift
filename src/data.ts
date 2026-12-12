@@ -5,6 +5,7 @@ export type Category =
   | 'Heart'
   | 'Vitamins'
   | 'Baby care'
+  | 'Digestive care'
 
 export type Form = 'Tablet' | 'Capsule' | 'Syrup' | 'Injection' | 'Sachet'
 
@@ -40,6 +41,9 @@ export interface Pharmacy {
   open: boolean
   hours: string
   verified: boolean
+  // Approximate area-based coordinates for seeded pharmacies, not surveyed addresses.
+  lat?: number | null
+  lng?: number | null
   distances: Record<AreaId, number>
   stock: Record<string, StockEntry>
 }
@@ -59,6 +63,7 @@ export const CATEGORIES: { name: Category; blurb: string; tone: Tone }[] = [
   { name: 'Heart', blurb: 'Blood pressure & more', tone: 'amber' },
   { name: 'Vitamins', blurb: 'Supplements', tone: 'green' },
   { name: 'Baby care', blurb: 'For little ones', tone: 'blue' },
+  { name: 'Digestive care', blurb: 'Stomach & digestion', tone: 'amber' },
 ]
 
 export const MEDICINES: Medicine[] = [
@@ -154,7 +159,7 @@ export const MEDICINES: Medicine[] = [
     strength: '20 mg',
     form: 'Capsule',
     pack: '14 capsules',
-    category: 'Pain & fever',
+    category: 'Digestive care',
     rx: false,
     tone: 'blue',
   },
@@ -227,7 +232,9 @@ export const PHARMACIES: Pharmacy[] = [
     open: true,
     hours: 'Open until 11:00 pm',
     verified: true,
-    distances: { gulshan: 1.2, dha: 3.6, clifton: 5.1 },
+    lat: 24.922,
+    lng: 67.1075,
+    distances: { gulshan: 1.1, dha: 14, clifton: 14.4 },
     stock: stock([
       ['panadol-500', 145, 24, 'Mar 2027'],
       ['panadol-extend', 210, 16, 'Jun 2027'],
@@ -252,7 +259,9 @@ export const PHARMACIES: Pharmacy[] = [
     open: true,
     hours: 'Open 24 hours',
     verified: true,
-    distances: { gulshan: 2.8, dha: 2.9, clifton: 4.2 },
+    lat: 24.915,
+    lng: 67.082,
+    distances: { gulshan: 1.6, dha: 12.6, clifton: 12.4 },
     stock: stock([
       ['panadol-500', 138, 36, 'Feb 2027'],
       ['panadol-extend', 205, 10, 'Jun 2027'],
@@ -276,7 +285,9 @@ export const PHARMACIES: Pharmacy[] = [
     open: true,
     hours: 'Open until 12:00 am',
     verified: true,
-    distances: { gulshan: 2.1, dha: 0.9, clifton: 2.1 },
+    lat: 24.802,
+    lng: 67.0618,
+    distances: { gulshan: 13.5, dha: 0.2, clifton: 3.5 },
     stock: stock([
       ['panadol-500', 150, 18, 'May 2027'],
       ['augmentin-625', 1460, 6, 'Jan 2027'],
@@ -300,7 +311,9 @@ export const PHARMACIES: Pharmacy[] = [
     open: false,
     hours: 'Opens 9:00 am',
     verified: true,
-    distances: { gulshan: 5.3, dha: 2.4, clifton: 0.8 },
+    lat: 24.8135,
+    lng: 67.0305,
+    distances: { gulshan: 14.1, dha: 3.5, clifton: 0.1 },
     stock: stock([
       ['panadol-500', 142, 26, 'Mar 2027'],
       ['augmentin-625', 1440, 8, 'Feb 2027'],
@@ -321,7 +334,9 @@ export const PHARMACIES: Pharmacy[] = [
     open: true,
     hours: 'Open until 11:30 pm',
     verified: true,
-    distances: { gulshan: 1.8, dha: 3.3, clifton: 4.6 },
+    lat: 24.9268,
+    lng: 67.119,
+    distances: { gulshan: 2.3, dha: 15, clifton: 15.5 },
     stock: stock([
       ['panadol-500', 143, 31, 'Apr 2027'],
       ['panadol-extend', 208, 12, 'Jun 2027'],
@@ -452,9 +467,9 @@ export const ORDER_STATES = [
 ] as const
 
 export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
-  cod: 'Cash on delivery',
-  card: 'Debit / credit card',
-  wallet: 'Mobile wallet',
+  cod: 'Cash on Delivery (COD)',
+  card: 'Card payment',
+  wallet: 'Wallet payment',
 }
 
 export type PortalOrderStatus =

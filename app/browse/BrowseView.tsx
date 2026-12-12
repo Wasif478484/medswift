@@ -71,7 +71,6 @@ export function BrowseView({
           )
         }}
         onRx={() => router.push('/rx')}
-        onCart={() => cart.openCart()}
         onResetScope={() => router.push('/browse')}
       />
       {toast && <Toast message={toast.message} tone={toast.tone} />}

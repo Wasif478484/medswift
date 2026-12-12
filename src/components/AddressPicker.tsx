@@ -173,7 +173,7 @@ export function AddressPicker({
     }
   }, [query])
 
-  // External value changes (saved address, manual coordinates) move the pin too.
+  // External value changes (saved address, map pin, autocomplete) move the pin too.
   useEffect(() => {
     if (value.lat === null || value.lng === null) return
     const marker = markerRef.current
@@ -203,23 +203,6 @@ export function AddressPicker({
   const inputId = `${uid}-address-line`
   const searchId = `${uid}-search`
   const areaId = `${uid}-area`
-  const latId = `${uid}-lat`
-  const lngId = `${uid}-lng`
-
-  const setCoords = (patch: Partial<Pick<PickedAddress, 'lat' | 'lng'>>) => {
-    const lat = patch.lat !== undefined ? patch.lat : value.lat
-    const lng = patch.lng !== undefined ? patch.lng : value.lng
-    if ((lat !== null && !Number.isFinite(lat)) || (lng !== null && !Number.isFinite(lng))) return
-    onChange({ ...value, ...patch })
-  }
-
-  const clampCoords = () => {
-    if (value.lat === null || value.lng === null) return
-    const point = clampToKarachi({ lat: value.lat, lng: value.lng })
-    if (point.lat !== value.lat || point.lng !== value.lng) {
-      onChange({ ...value, ...point, area: nearestArea(point) })
-    }
-  }
 
   const fieldStyle = { width: '100%' } as const
   const labelStyle = { display: 'grid', gap: 6, fontSize: '0.8125rem', fontWeight: 600 } as const
@@ -296,44 +279,6 @@ export function AddressPicker({
         </select>
       </label>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <label htmlFor={latId} style={labelStyle}>
-          Latitude (optional)
-          <input
-            id={latId}
-            type="number"
-            inputMode="decimal"
-            step="any"
-            min={KARACHI_BOUNDS.south}
-            max={KARACHI_BOUNDS.north}
-            className="field-input"
-            style={fieldStyle}
-            value={value.lat ?? ''}
-            onChange={(event) =>
-              setCoords({ lat: event.target.value === '' ? null : Number(event.target.value) })
-            }
-            onBlur={clampCoords}
-          />
-        </label>
-        <label htmlFor={lngId} style={labelStyle}>
-          Longitude (optional)
-          <input
-            id={lngId}
-            type="number"
-            inputMode="decimal"
-            step="any"
-            min={KARACHI_BOUNDS.west}
-            max={KARACHI_BOUNDS.east}
-            className="field-input"
-            style={fieldStyle}
-            value={value.lng ?? ''}
-            onChange={(event) =>
-              setCoords({ lng: event.target.value === '' ? null : Number(event.target.value) })
-            }
-            onBlur={clampCoords}
-          />
-        </label>
-      </div>
     </div>
   )
 }

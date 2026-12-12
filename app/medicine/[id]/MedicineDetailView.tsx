@@ -56,9 +56,9 @@ export function MedicineDetailView({
     <StorefrontShell>
       <section className="med-detail-page">
         <div className="wrap">
-          <Link href="/" className="back-link">
+          <Link href="/browse" className="back-link">
             <Icon name="arrow-left" size={16} />
-            Back to storefront
+            Back to medicines
           </Link>
 
           <div className="med-detail-hero">
@@ -133,8 +133,7 @@ export function MedicineDetailView({
               <div>
                 <h2>Available pharmacies near {areaLabel}</h2>
                 <p className="panel-sub tabular-nums">
-                  {liveOffers.length} open, verified, non-suspended{' '}
-                  {liveOffers.length === 1 ? 'pharmacy' : 'pharmacies'} currently in stock
+                  {liveOffers.length} verified {liveOffers.length === 1 ? 'pharmacy' : 'pharmacies'} in stock
                 </p>
               </div>
               {medicine.rx && (
@@ -232,8 +231,7 @@ export function MedicineDetailView({
                                   className="btn btn-primary btn-sm"
                                   onClick={() => handleAdd(offer)}
                                 >
-                                  <Icon name="plus" size={14} />
-                                  Add
+                                  + Add
                                 </button>
                               )}
                             </div>

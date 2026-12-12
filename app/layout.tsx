@@ -19,9 +19,22 @@ const mono = IBM_Plex_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'MedSwift — Medicine from the pharmacy around the corner',
+  title: 'MedSwift - Medicine from the pharmacy around the corner',
   description:
     'Genuine medicine from licensed neighbourhood pharmacies, delivered to your door in Karachi.',
+  openGraph: {
+    title: 'MedSwift Pharmacy Network',
+    description:
+      'Genuine medicine from licensed neighbourhood pharmacies, delivered to your door in Karachi.',
+    type: 'website',
+    siteName: 'MedSwift',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'MedSwift Pharmacy Network',
+    description:
+      'Genuine medicine from licensed neighbourhood pharmacies, delivered to your door in Karachi.',
+  },
   icons: { icon: '/favicon.svg' },
 }
 

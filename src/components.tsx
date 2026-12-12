@@ -12,6 +12,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AREAS,
   MEDICINES,
@@ -188,12 +189,18 @@ export function Modal({
   const cardRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const closeHandler = useRef(onClose)
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   useEffect(() => {
     closeHandler.current = onClose
   }, [onClose])
 
   useEffect(() => {
+    if (!mounted) return
     const previousFocus = document.activeElement as HTMLElement | null
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -227,9 +234,11 @@ export function Modal({
       document.body.style.overflow = previousOverflow
       previousFocus?.focus()
     }
-  }, [])
+  }, [mounted])
 
-  return (
+  if (!mounted) return null
+
+  return createPortal(
     <div
       className="modal-backdrop"
       onMouseDown={(event) => {
@@ -263,7 +272,8 @@ export function Modal({
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -1068,22 +1078,18 @@ export function Footer({
 }
 
 /* ------------------------------------------------------------------ */
-/* Global Slide-Over Cart Drawer (Online Payment Checkout Prep)        */
+/* Global Slide-Over Cart Drawer                                        */
 /* ------------------------------------------------------------------ */
 
 export function StorefrontCartDrawer() {
   const router = useRouter()
   const cart = useCart()
   const [promoInput, setPromoInput] = useState('')
-  const [step, setStep] = useState<'basket' | 'checkout'>('basket')
-  const [onlineMethod, setOnlineMethod] = useState<'card' | 'wallet'>('card')
-
   if (!cart.cartOpen) return null
 
   const requiresRx = cart.items.some((item) => item.rx)
 
   const close = () => {
-    setStep('basket')
     cart.closeCart()
   }
 
@@ -1095,7 +1101,7 @@ export function StorefrontCartDrawer() {
 
   return (
     <Modal
-      title={step === 'basket' ? 'Your basket' : 'Online Payment Checkout'}
+      title="Your basket"
       description={
         cart.pharmacyName
           ? `One pharmacy · ${cart.pharmacyName}`
@@ -1111,42 +1117,12 @@ export function StorefrontCartDrawer() {
               <strong className="tabular-nums">{formatPKR(cart.total)}</strong>
             </div>
             <span className="cart-fee-note">
-              {cart.fee === 0
-                ? 'Delivery is free on this order.'
-                : `Includes ${formatPKR(cart.fee)} delivery (free over ${formatPKR(freeDeliveryOver)}).`}
+              {`Cash on Delivery (COD). ${cart.fee === 0 ? 'Delivery is free on this order.' : `Includes ${formatPKR(cart.fee)} delivery (free over ${formatPKR(freeDeliveryOver)}).`}`}
             </span>
-            {step === 'basket' ? (
-              <button
-                type="button"
-                className="btn btn-primary btn-block"
-                onClick={() => setStep('checkout')}
-              >
-                Proceed to Checkout
-                <Icon name="arrow-right" size={16} />
-              </button>
-            ) : (
-              <div className="cart-checkout-actions">
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => setStep('basket')}
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ flex: 1 }}
-                  onClick={() => {
-                    close()
-                    router.push(`/checkout?method=${onlineMethod}`)
-                  }}
-                >
-                  Continue to Online Payment
-                  <Icon name="arrow-right" size={16} />
-                </button>
-              </div>
-            )}
+            <Link href="/checkout" className="btn btn-primary btn-block" onClick={close}>
+              Proceed to Checkout
+              <Icon name="arrow-right" size={16} />
+            </Link>
           </div>
         ) : undefined
       }
@@ -1169,7 +1145,7 @@ export function StorefrontCartDrawer() {
             Browse medicines
           </button>
         </div>
-      ) : step === 'basket' ? (
+      ) : (
         <div className="cart-content">
           <div className="cart-lines">
             {cart.items.map((item) => {
@@ -1316,80 +1292,6 @@ export function StorefrontCartDrawer() {
                 <span className="tabular-nums">-{formatPKR(cart.discount)}</span>
               </div>
             )}
-            <div className="cart-summary-total">
-              <span>Total</span>
-              <strong className="tabular-nums">{formatPKR(cart.total)}</strong>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="cart-content">
-          <div className="cart-section">
-            <h3>Payment method</h3>
-            <p className="pay-note" style={{ marginTop: 0, marginBottom: 10 }}>
-              Cash on Delivery is disabled. Prepare your order for Online Payment.
-            </p>
-            <div className="pay-options">
-              <label className={`pay-option${onlineMethod === 'card' ? ' is-active' : ''}`}>
-                <input
-                  type="radio"
-                  name="online-payment"
-                  value="card"
-                  checked={onlineMethod === 'card'}
-                  onChange={() => setOnlineMethod('card')}
-                />
-                <Icon name="card" size={19} />
-                <span>
-                  <strong>Debit / Credit Card</strong>
-                  <small>Visa, Mastercard — Online Payment</small>
-                </span>
-                <span className="pay-radio" aria-hidden="true" />
-              </label>
-              <label className={`pay-option${onlineMethod === 'wallet' ? ' is-active' : ''}`}>
-                <input
-                  type="radio"
-                  name="online-payment"
-                  value="wallet"
-                  checked={onlineMethod === 'wallet'}
-                  onChange={() => setOnlineMethod('wallet')}
-                />
-                <Icon name="wallet" size={19} />
-                <span>
-                  <strong>Mobile Wallet</strong>
-                  <small>JazzCash or Easypaisa — Online Payment</small>
-                </span>
-                <span className="pay-radio" aria-hidden="true" />
-              </label>
-            </div>
-          </div>
-
-          <div className="cart-summary">
-            <div>
-              <span>Pharmacy</span>
-              <strong>{cart.pharmacyName}</strong>
-            </div>
-            <div>
-              <span>Delivering to</span>
-              <span>{AREAS.find((a) => a.id === cart.area)?.short}</span>
-            </div>
-            <div>
-              <span>Items ({cart.count})</span>
-              <span className="tabular-nums">{formatPKR(cart.subtotal)}</span>
-            </div>
-            <div>
-              <span>Delivery</span>
-              <span className="tabular-nums">{cart.fee === 0 ? 'Free' : formatPKR(cart.fee)}</span>
-            </div>
-            {cart.discount > 0 && (
-              <div>
-                <span>Promo ({cart.promoCode})</span>
-                <span className="tabular-nums">-{formatPKR(cart.discount)}</span>
-              </div>
-            )}
-            <div className="cart-summary-total">
-              <span>Total due online</span>
-              <strong className="tabular-nums">{formatPKR(cart.total)}</strong>
-            </div>
           </div>
         </div>
       )}

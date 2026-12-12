@@ -16,6 +16,7 @@ const categoryIcons: Record<Category, IconName> = {
   Heart: 'heart',
   Vitamins: 'leaf',
   'Baby care': 'baby',
+  'Digestive care': 'capsule',
 }
 
 export function Home({
@@ -222,8 +223,7 @@ export function Home({
                         className="btn btn-primary btn-sm"
                         onClick={() => onAdd(offer)}
                       >
-                        <Icon name="plus" size={14} />
-                        Add
+                        + Add
                       </button>
                     )}
                   </div>

@@ -101,12 +101,22 @@ function TrackInner() {
 
   if (!orderId) {
     return (
-      <section className="system-page">
-        <div className="wrap">
+      <section className="system-page tracking-page">
+        <div className="wrap track-wrap track-wrap--empty">
           <span className="eyebrow">Order tracking</span>
           <h1 className="display">No active order yet</h1>
           <p className="section-lead">Place an order, then track its live status here. Order status changes are managed by the pharmacy and rider.</p>
-          <Link href="/browse" className="btn btn-primary" style={{ marginTop: 20, display: 'inline-flex' }}>Browse medicines</Link>
+          <form className="track-lookup" action="/track" method="get">
+            <label htmlFor="order-number">Order number</label>
+            <div className="track-lookup-row">
+              <input id="order-number" name="id" type="text" placeholder="MS-123" autoComplete="off" required />
+              <button type="submit" className="btn btn-primary">Track order</button>
+            </div>
+          </form>
+          <div className="track-empty-links">
+            <Link href="/browse" className="btn btn-ghost">Browse medicines</Link>
+            <Link href="/sign-in" className="text-link">Sign in to view past orders</Link>
+          </div>
         </div>
       </section>
     )
@@ -116,8 +126,8 @@ function TrackInner() {
   const payment = order?.payment ?? 'cod'
 
   return (
-    <section className="system-page">
-      <div className="wrap">
+    <section className="system-page tracking-page">
+      <div className="wrap track-wrap">
         <span className="eyebrow order-number">Order {order?.orderNumber ?? `MS-${orderId}`}</span>
         <h1 className="display">{ORDER_STATES[order?.status ?? 0]}</h1>
         <p className="section-lead" aria-live="polite">{order?.pharmacy?.name ?? 'Matching pharmacy'} · {order?.area ?? ''}</p>

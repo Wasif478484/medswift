@@ -3,7 +3,20 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { signIn } from 'next-auth/react'
+import { Footer } from '../../src/components'
+import { Icon, Logo } from '../../src/icons'
 import { setAuthIntent } from './actions'
+
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M12 11v3h4.1c-.4 1.2-1.5 2-3.1 2-1.9 0-3.4-1.5-3.4-3.4s1.5-3.4 3.4-3.4c1 0 1.8.4 2.4 1l2.3-2.3C16.3 5.9 14.4 5 12 5c-3.9 0-7 3.1-7 7s3.1 7 7 7c4 0 6.7-2.8 6.7-6.8 0-.5-.1-.9-.2-1.2H12z"
+      />
+    </svg>
+  )
+}
 
 const roles = [
   { id: 'customer', label: 'Customer', hint: 'Order medicines and track deliveries' },
@@ -57,83 +70,96 @@ export default function AuthFlow({
   }
 
   return (
-    <main className="page">
-      <section className="system-page">
-        <div className="wrap">
-          <span className="eyebrow">Account</span>
-          <h1 className="display">{step === 1 ? 'How will you use MedSwift?' : mode === 'sign-up' ? 'Create your account' : 'Sign in'}</h1>
-          <p className="section-lead">
-            {step === 1
-              ? 'Choose your role first. Admin accounts are never self-service.'
-              : 'Continue with Google or a magic link. No password needed.'}
-          </p>
+    <div className="app auth-app">
+      <main className="page auth-page">
+        <div className="auth-shell">
+          <Link href="/" className="auth-back-link">
+            <Icon name="arrow-left" size={16} />
+            Back to store
+          </Link>
 
-          {step === 1 ? (
-            <div className="kpi-grid" style={{ maxWidth: 640, marginTop: 24 }}>
-              {roles.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={loading}
-                  onClick={() => chooseRole(item.id)}
-                >
-                  {item.label} — {item.hint}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div style={{ maxWidth: 420, marginTop: 24 }}>
-              {role && (
-                <p className="section-lead">
-                  Continuing as <strong>{roles.find((item) => item.id === role)?.label ?? 'Customer'}</strong>{' '}
-                  <button type="button" className="text-link" onClick={() => setStep(1)}>Change</button>
-                </p>
-              )}
+          <section className="auth-card" aria-labelledby="auth-title">
+            <Link href="/" className="auth-logo" aria-label="MedSwift home">
+              <Logo />
+            </Link>
+            <span className="eyebrow">Account</span>
+            <h1 id="auth-title" className="display">
+              {step === 1 ? 'How will you use MedSwift?' : mode === 'sign-up' ? 'Create your account' : 'Sign in'}
+            </h1>
+            <p className="section-lead">
+              {step === 1
+                ? 'Choose your role first.'
+                : 'Continue with Google or a magic link. No password needed.'}
+            </p>
 
-              <div className="filter-block" style={{ marginTop: 12 }}>
-                <div className="filter-label">
+            {step === 1 ? (
+              <div className="auth-role-grid">
+                {roles.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="auth-role-button"
+                    disabled={loading}
+                    onClick={() => chooseRole(item.id)}
+                  >
+                    <strong>{item.label}</strong>
+                    <span>{item.hint}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="auth-panel">
+                {role && (
+                  <p className="auth-role-note">
+                    Continuing as <strong>{roles.find((item) => item.id === role)?.label ?? 'Customer'}</strong>{' '}
+                    <button type="button" className="text-link" onClick={() => setStep(1)}>Change</button>
+                  </p>
+                )}
+
+                <div className="auth-account-links">
                   <strong>{mode === 'sign-up' ? 'Sign up' : 'Sign in'}</strong>
-                  <Link href={mode === 'sign-up' ? '/sign-in' : '/sign-up'} className="text-link" style={{ marginLeft: 12 }}>
+                  <Link href={mode === 'sign-up' ? '/sign-in' : '/sign-up'} className="text-link">
                     {mode === 'sign-up' ? 'I already have an account' : 'Create an account'}
                   </Link>
                 </div>
 
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  style={{ width: '100%', marginTop: 12 }}
+                  className="btn btn-primary btn-block auth-google-btn"
                   disabled={!googleEnabled || loading}
                   onClick={() => signIn('google', { callbackUrl: '/portal' })}
                 >
+                  <GoogleIcon />
                   Continue with Google
                 </button>
-                {!googleEnabled && <p className="section-lead">Google sign-in is not configured in this environment.</p>}
+                {!googleEnabled && <p className="auth-note">Google sign-in is not configured in this environment.</p>}
 
-                <form onSubmit={magicLink} style={{ display: 'grid', gap: 10, marginTop: 16 }}>
-                  <label>
-                    <span className="filter-label"><strong>Email</strong></span>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      aria-label="Email"
-                    />
-                  </label>
-                  <button type="submit" className="btn btn-ghost" disabled={!emailEnabled || loading}>
+                <form className="auth-form" onSubmit={magicLink}>
+                  <label htmlFor="auth-email">Email</label>
+                  <input
+                    id="auth-email"
+                    className="auth-input"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                  />
+                  <button type="submit" className="btn btn-ghost btn-block" disabled={!emailEnabled || loading}>
                     {loading ? 'Sending…' : 'Email magic link'}
                   </button>
-                  {!emailEnabled && <p className="section-lead">Email sign-in is not configured in this environment.</p>}
+                  {!emailEnabled && <p className="auth-note">Email sign-in is not configured in this environment.</p>}
                 </form>
 
-                {sent && <p className="section-lead" role="status">Magic link sent. Check your inbox.</p>}
-                {error && <p className="section-lead" role="alert">{error}</p>}
+                {sent && <p className="auth-note" role="status">Magic link sent. Check your inbox.</p>}
+                {error && <p className="auth-error" role="alert">{error}</p>}
               </div>
-            </div>
-          )}
+            )}
+          </section>
         </div>
-      </section>
-    </main>
+      </main>
+      <Footer />
+    </div>
   )
 }

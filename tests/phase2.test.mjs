@@ -36,7 +36,7 @@ test('zero-result searches are logged to search_misses', async () => {
   assert.ok(rows.some((r) => r.query === 'NonExistentMedXYZ' && r.area === 'dha'))
 })
 
-test('getMedicineDetail returns full info and active non-suspended pharmacy offers', async () => {
+test('getMedicineDetail returns full info and active verified pharmacy offers', async () => {
   const db = await createTestDb()
   await db.update(pharmacies).set({ suspended: true }).where(eq(pharmacies.id, 'sehat'))
 

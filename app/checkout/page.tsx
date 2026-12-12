@@ -119,15 +119,17 @@ function CheckoutInner() {
   }
 
   return (
-    <section className="system-page">
+    <section className="system-page checkout-page">
       <div className="wrap">
-        <Link href="/browse" className="back-link">
-          <Icon name="arrow-left" size={16} />
-          Continue shopping
-        </Link>
+        <div className="checkout-header">
+          <Link href="/browse" className="back-link">
+            <Icon name="arrow-left" size={16} />
+            Continue shopping
+          </Link>
 
-        <span className="eyebrow">Checkout</span>
-        <h1 className="display">Cash on Delivery Checkout</h1>
+          <span className="eyebrow">Checkout</span>
+          <h1 className="display">Cash on Delivery Checkout</h1>
+        </div>
         <p className="section-lead">
           Pay cash when your order arrives. No online payment is taken at checkout.
         </p>

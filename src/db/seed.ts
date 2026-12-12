@@ -35,6 +35,8 @@ export async function seed(db: Db) {
         open: p.open,
         hours: p.hours,
         verified: p.verified,
+        lat: p.lat ?? null,
+        lng: p.lng ?? null,
         distances: p.distances,
       })),
     )

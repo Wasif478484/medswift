@@ -32,6 +32,8 @@ function FilterPanel({
   onMinRating,
   rxFilter,
   onRxFilter,
+  pharmacyFilter,
+  onPharmacy,
   onReset,
   activeCount,
 }: {
@@ -43,6 +45,8 @@ function FilterPanel({
   onMinRating: (value: number) => void
   rxFilter: RxFilter
   onRxFilter: (value: RxFilter) => void
+  pharmacyFilter: string | null
+  onPharmacy: (pharmacyId: string | null) => void
   onReset: () => void
   activeCount: number
 }) {
@@ -110,6 +114,20 @@ function FilterPanel({
       </div>
 
       <div className="filter-block">
+        <label className="filter-label" htmlFor="pharmacy-filter"><strong>Pharmacy</strong></label>
+        <select
+          id="pharmacy-filter"
+          value={pharmacyFilter ?? ''}
+          onChange={(event) => onPharmacy(event.target.value || null)}
+        >
+          <option value="">All pharmacies</option>
+          {PHARMACIES.map((item) => (
+            <option key={item.id} value={item.id}>{item.name}</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="filter-block">
         <div className="filter-label"><strong>Prescription</strong></div>
         <div className="segmented segmented--full">
           {[
@@ -148,7 +166,6 @@ export function Search({
   onHome,
   onAdd,
   onRx,
-  onCart,
   onResetScope,
   offersFromServer,
 }: {
@@ -163,7 +180,6 @@ export function Search({
   onHome: () => void
   onAdd: (medicineId: string, pharmacyId: string) => void
   onRx: () => void
-  onCart: () => void
   onResetScope: () => void
 }) {
   const cart = useCart()
@@ -208,7 +224,8 @@ export function Search({
     Number(!openNow) +
     Number(maxKm < 6) +
     Number(minRating > 0) +
-    Number(rxFilter !== 'all')
+    Number(rxFilter !== 'all') +
+    Number(pharmacyFilter !== null)
 
   const scopeLabel = pharmacy
     ? pharmacy.name
@@ -223,6 +240,7 @@ export function Search({
     setMaxKm(6)
     setMinRating(0)
     setRxFilter('all')
+    onPharmacy(null)
     setSort('best')
   }
 
@@ -277,10 +295,6 @@ export function Search({
               <Icon name="x" size={16} />
             </button>
           )}
-          <button type="button" className="btn btn-ink btn-sm search-bar-btn" onClick={onCart}>
-            <Icon name="bag" size={16} />
-            Basket
-          </button>
         </form>
 
         {(category || pharmacy || query) && (
@@ -327,6 +341,8 @@ export function Search({
               onMinRating={setMinRating}
               rxFilter={rxFilter}
               onRxFilter={setRxFilter}
+              pharmacyFilter={pharmacyFilter}
+              onPharmacy={onPharmacy}
               onReset={resetFilters}
               activeCount={activeFilters}
             />
@@ -448,8 +464,7 @@ export function Search({
                             disabled={closed || offer.qty === 0}
                             onClick={() => onAdd(offer.medicine.id, offer.pharmacy.id)}
                           >
-                            {closed ? 'Closed' : 'Add'}
-                            {!closed && <Icon name="plus" size={15} />}
+                            {closed ? 'Closed' : '+ Add'}
                           </button>
                         )}
                       </div>

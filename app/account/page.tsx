@@ -19,12 +19,12 @@ export default async function AccountPage() {
   if (!session?.user?.email) {
     return (
       <StorefrontShell>
-        <section className="system-page">
-          <div className="wrap">
+        <section className="system-page account-page">
+          <div className="wrap account-wrap account-wrap--empty">
             <span className="eyebrow">Account</span>
             <h1 className="display">Sign in to see your orders</h1>
             <p className="section-lead">Use Google or your email to get a magic link. No password needed.</p>
-            <Link href="/sign-in" className="btn btn-primary" style={{ marginTop: 20, display: 'inline-flex' }}>Sign in</Link>
+            <Link href="/sign-in" className="btn btn-primary">Sign in</Link>
           </div>
         </section>
       </StorefrontShell>
@@ -42,8 +42,8 @@ export default async function AccountPage() {
 
   return (
     <StorefrontShell>
-      <section className="system-page">
-        <div className="wrap">
+      <section className="system-page account-page">
+        <div className="wrap account-wrap">
           <span className="eyebrow">Account</span>
           <h1 className="display">Your orders</h1>
           <p className="section-lead">{session.user.email}</p>
