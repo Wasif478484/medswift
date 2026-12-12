@@ -112,10 +112,14 @@ function TrackInner() {
               <input id="order-number" name="id" type="text" placeholder="MS-123" autoComplete="off" required />
               <button type="submit" className="btn btn-primary">Track order</button>
             </div>
+            <label htmlFor="tracking-token">Tracking token</label>
+            <div className="track-lookup-row">
+              <input id="tracking-token" name="token" type="text" placeholder="Paste token from your order link" autoComplete="off" />
+            </div>
           </form>
           <div className="track-empty-links">
             <Link href="/browse" className="btn btn-ghost">Browse medicines</Link>
-            <Link href="/sign-in" className="text-link">Sign in to view past orders</Link>
+            <Link href="/sign-in" className="text-link">Sign in to view your orders</Link>
           </div>
         </div>
       </section>

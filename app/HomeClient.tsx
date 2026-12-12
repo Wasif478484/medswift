@@ -44,7 +44,7 @@ export function HomeClient({ offers: initialOffers }: { offers: Offer[] }) {
           setToast(
             error
               ? { message: error, tone: 'warn' }
-              : { message: `Added ${offer.medicine.name} to basket`, tone: 'ok' },
+              : { message: `Added ${offer.medicine.name} to cart`, tone: 'ok' },
           )
         }}
       />

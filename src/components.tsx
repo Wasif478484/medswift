@@ -890,7 +890,7 @@ export function SiteHeader({
             type="button"
             className="cart-btn"
             onClick={handleCart}
-            aria-label={`Open basket, ${activeCount} ${activeCount === 1 ? 'item' : 'items'}`}
+            aria-label={`Open cart, ${activeCount} ${activeCount === 1 ? 'item' : 'items'}`}
           >
             <Icon name="bag" size={20} />
             {activeCount > 0 && (
@@ -1101,7 +1101,7 @@ export function StorefrontCartDrawer() {
 
   return (
     <Modal
-      title="Your basket"
+      title="Your cart"
       description={
         cart.pharmacyName
           ? `One pharmacy · ${cart.pharmacyName}`
@@ -1132,7 +1132,7 @@ export function StorefrontCartDrawer() {
           <span className="cart-empty-icon">
             <Icon name="bag" size={26} />
           </span>
-          <h3>Your basket is empty</h3>
+          <h3>Your cart is empty</h3>
           <p>Search a medicine to see which nearby verified pharmacies have it in stock.</p>
           <button
             type="button"

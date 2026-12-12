@@ -214,7 +214,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       items,
       add: (offer, qty = 1, prescriptionId) => {
         if (items.length && items[0].pharmacyId !== offer.pharmacy.id) {
-          return 'Your basket is for one pharmacy. Clear it before adding from another store.'
+          return 'Your cart is for one pharmacy. Clear it before adding from another store.'
         }
         const existing = items.find((i) => i.medicineId === offer.medicine.id)
         if (existing) {

@@ -32,6 +32,18 @@ test('COD checkout is accepted and starts pharmacy-matched', async () => {
   const [row] = await (await getDb()).select().from(orders).where(eq(orders.id, order.id))
   assert.equal(row.paymentStatus, 'cod_pending')
   assert.equal(row.payment, 'cod')
+  assert.equal(row.deliveryAddress?.recipientName, 'Test')
+  assert.equal(row.deliveryAddress?.phone, '03000000000')
+  assert.equal(row.deliveryAddress?.streetAddress, 'Block 6, Gulshan-e-Iqbal')
+})
+
+test('recipient name and phone are required', async () => {
+  for (const field of ['recipientName', 'phone']) {
+    const res = await POST(
+      request({ ...base, deliveryAddress: { ...base.deliveryAddress, [field]: '' } }, `cod-missing-${field}`),
+    )
+    assert.equal(res.status, 400, field)
+  }
 })
 
 test('card and wallet are rejected', async () => {

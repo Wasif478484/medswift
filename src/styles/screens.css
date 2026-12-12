@@ -1465,6 +1465,31 @@
   justify-content: flex-end;
 }
 
+.checkout-contact {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.checkout-contact label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.checkout-contact input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.checkout-contact .required-mark {
+  color: var(--accent);
+}
+
 .checkout-header {
   display: flex;
   flex-direction: column;

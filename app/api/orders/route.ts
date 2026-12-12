@@ -142,12 +142,19 @@ function validateOrderBody(body: unknown) {
     if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false as const, error: 'invalid deliveryAddress' }
     const entry = raw as Record<string, unknown>
     const addressLine = typeof entry.addressLine === 'string' ? entry.addressLine.trim() : ''
-    if (!addressLine) return { ok: false as const, error: 'deliveryAddress.addressLine required' }
+    const streetAddress =
+      typeof entry.streetAddress === 'string' ? entry.streetAddress.trim() : addressLine
+    if (!streetAddress) return { ok: false as const, error: 'deliveryAddress.streetAddress required' }
+    const recipientName = typeof entry.recipientName === 'string' ? entry.recipientName.trim() : ''
+    if (!recipientName) return { ok: false as const, error: 'deliveryAddress.recipientName required' }
+    const phone = typeof entry.phone === 'string' ? entry.phone.trim() : ''
+    if (!phone) return { ok: false as const, error: 'deliveryAddress.phone required' }
     deliveryAddress = {
-      addressLine,
+      addressLine: streetAddress,
+      streetAddress,
       area: typeof entry.area === 'string' && (AREA_IDS as readonly string[]).includes(entry.area) ? entry.area : area,
-      recipientName: typeof entry.recipientName === 'string' ? entry.recipientName.trim() : '',
-      phone: typeof entry.phone === 'string' ? entry.phone.trim() : '',
+      recipientName,
+      phone,
     }
   }
   const promoCode =

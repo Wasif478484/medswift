@@ -29,6 +29,8 @@ function CheckoutInner() {
   const [saved, setSaved] = useState<SavedAddress[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [addressError, setAddressError] = useState<string | null>(null)
+  const [recipientName, setRecipientName] = useState(() => cart.deliveryAddress?.recipientName ?? '')
+  const [phone, setPhone] = useState(() => cart.deliveryAddress?.phone ?? '')
   const [placing, setPlacing] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
   // One stable key per checkout mount so retries/double clicks cannot duplicate an order.
@@ -54,9 +56,25 @@ function CheckoutInner() {
     }
   }, [])
 
+  const streetAddress = draft.addressLine.trim()
+  const recipient = recipientName.trim()
+  const phoneNumber = phone.trim()
+  const contactErrors = {
+    street: streetAddress ? '' : 'Street address is required.',
+    recipient: recipient ? '' : 'Recipient name is required.',
+    phone: !phoneNumber
+      ? 'Phone number is required.'
+      : phoneNumber.replace(/\D/g, '').length < 7
+        ? 'Enter a valid phone number.'
+        : '',
+  }
+  const contactReady = !contactErrors.street && !contactErrors.recipient && !contactErrors.phone
+
   const chooseSaved = (address: SavedAddress) => {
     setSelectedId(address.id)
     setAddressError(null)
+    setRecipientName(address.recipientName)
+    setPhone(address.phone)
     setDraft({
       addressLine: address.addressLine,
       area: address.area,
@@ -72,16 +90,15 @@ function CheckoutInner() {
   }
 
   const proceed = async () => {
-    if (!draft.addressLine.trim()) {
-      setAddressError('Choose a saved address or enter your delivery address first.')
+    if (!contactReady) {
+      setAddressError('Complete the street address, recipient name and phone number.')
       return
     }
     if (!cart.pharmacyId || cart.items.length === 0 || placing) return
-    const chosen = saved.find((address) => address.id === selectedId)
     cart.setDeliveryAddress({
       ...draft,
-      recipientName: chosen?.recipientName,
-      phone: chosen?.phone,
+      recipientName: recipient,
+      phone: phoneNumber,
     })
     if (draft.area !== cart.area) cart.setArea(draft.area)
     setAddressError(null)
@@ -98,10 +115,11 @@ function CheckoutInner() {
           customerLat: draft.lat,
           customerLng: draft.lng,
           deliveryAddress: {
-            addressLine: draft.addressLine,
+            addressLine: streetAddress,
+            streetAddress,
             area: draft.area,
-            recipientName: chosen?.recipientName ?? '',
-            phone: chosen?.phone ?? '',
+            recipientName: recipient,
+            phone: phoneNumber,
           },
           promoCode: cart.promoCode,
           lines: cart.items.map((item) => ({ medicineId: item.medicineId, qty: item.qty })),
@@ -139,7 +157,7 @@ function CheckoutInner() {
             <span className="empty-icon">
               <Icon name="bag" size={24} />
             </span>
-            <h2>No items in your basket</h2>
+            <h2>No items in your cart</h2>
             <p>Add medicines from a verified pharmacy before placing a Cash on Delivery order.</p>
             <Link href="/browse" className="btn btn-primary">
               Browse medicines
@@ -192,6 +210,52 @@ function CheckoutInner() {
                   </div>
                 )}
                 <AddressPicker value={draft} onChange={changeAddress} />
+                {contactErrors.street && (
+                  <p id="street-address-error" className="promo-error" role="alert">
+                    {contactErrors.street}
+                  </p>
+                )}
+
+                <div className="checkout-contact">
+                  <label htmlFor="recipient-name">
+                    Recipient name <span className="required-mark" aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="recipient-name"
+                    name="recipientName"
+                    type="text"
+                    value={recipientName}
+                    onChange={(event) => setRecipientName(event.target.value)}
+                    placeholder="Who should receive the order?"
+                    aria-invalid={Boolean(contactErrors.recipient)}
+                    aria-describedby={contactErrors.recipient ? 'recipient-name-error' : undefined}
+                  />
+                  {contactErrors.recipient && (
+                    <p id="recipient-name-error" className="promo-error" role="alert">
+                      {contactErrors.recipient}
+                    </p>
+                  )}
+
+                  <label htmlFor="recipient-phone">
+                    Phone number <span className="required-mark" aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="recipient-phone"
+                    name="phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    placeholder="0300-0000000"
+                    aria-invalid={Boolean(contactErrors.phone)}
+                    aria-describedby={contactErrors.phone ? 'recipient-phone-error' : undefined}
+                  />
+                  {contactErrors.phone && (
+                    <p id="recipient-phone-error" className="promo-error" role="alert">
+                      {contactErrors.phone}
+                    </p>
+                  )}
+                </div>
+
                 {addressError && (
                   <p className="promo-error" role="alert">
                     {addressError}
@@ -224,6 +288,7 @@ function CheckoutInner() {
                 className="btn btn-primary btn-block"
                 style={{ marginTop: 20 }}
                 onClick={proceed}
+                disabled={placing || !contactReady}
               >
                 <Icon name="wallet" size={16} />
                 {placing ? 'Placing order…' : `Place COD Order · ${formatPKR(cart.total)}`}

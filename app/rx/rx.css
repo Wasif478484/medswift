@@ -7,8 +7,8 @@
 }
 
 .rx-wrap {
-  width: min(100% - 32px, 680px);
-  max-width: 680px;
+  width: min(100% - 32px, 720px);
+  max-width: 720px;
   margin-inline: auto;
 }
 

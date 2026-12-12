@@ -22,14 +22,14 @@ export default function CartPage() {
     <StorefrontShell>
       <section className="system-page">
         <div className="wrap">
-          <span className="eyebrow">Basket</span>
-          <h1 className="display">Your basket</h1>
+          <span className="eyebrow">Cart</span>
+          <h1 className="display">Your cart</h1>
           {cart.items.length === 0 ? (
             <div className="empty-state" style={{ marginTop: 20 }}>
               <span className="empty-icon">
                 <Icon name="bag" size={24} />
               </span>
-              <h2>Your basket is empty</h2>
+              <h2>Your cart is empty</h2>
               <p>Add medicines from a nearby verified pharmacy to continue.</p>
               <button type="button" className="btn btn-primary" onClick={() => router.push('/browse')}>
                 Browse medicines
@@ -38,7 +38,7 @@ export default function CartPage() {
           ) : (
             <div className="cart-page-grid">
               <div>
-                <p className="section-lead">{cart.pharmacyName} · one pharmacy per basket</p>
+                <p className="section-lead">{cart.pharmacyName} · one pharmacy per cart</p>
                 <div className="orders-list" style={{ marginTop: 20 }}>
                   {cart.items.map((item) => (
                     <div className="portal-order" key={item.medicineId}>
@@ -136,7 +136,7 @@ export default function CartPage() {
                     className="btn btn-ghost btn-sm"
                     onClick={() => cart.clear()}
                   >
-                    Clear basket
+                    Clear cart
                   </button>
                 </div>
               </div>

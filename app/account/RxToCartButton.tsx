@@ -75,7 +75,7 @@ export default function RxToCartButton({
   const convert = () => {
     setAdded(false)
     if (cart.pharmacyId && cart.pharmacyId !== pharmacyId) {
-      setError('Your basket has items from another pharmacy. Clear it before converting this prescription.')
+      setError('Your cart has items from another pharmacy. Clear it before converting this prescription.')
       return
     }
     if (!matched) {

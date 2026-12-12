@@ -188,18 +188,16 @@ export function Home({
                       <strong className="product-price tabular-nums">
                         {formatPKR(offer.price)}
                       </strong>
-                      {storeCount > 1 && (
-                        <Link
-                          href={`/medicine/${offer.medicine.id}`}
-                          className="product-compare-link"
-                        >
-                          {storeCount} pharmacies
-                        </Link>
-                      )}
+                      <Link
+                        href={`/medicine/${offer.medicine.id}`}
+                        className="product-compare-link"
+                      >
+                        {storeCount} {storeCount === 1 ? 'pharmacy' : 'pharmacies'}
+                      </Link>
                     </div>
 
                     {inCartQty > 0 ? (
-                      <div className="qty" aria-label={`${offer.medicine.name} quantity in basket`}>
+                      <div className="qty" aria-label={`${offer.medicine.name} quantity in cart`}>
                         <button
                           type="button"
                           aria-label={`Decrease ${offer.medicine.name}`}
