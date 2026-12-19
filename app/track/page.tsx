@@ -7,6 +7,7 @@ import { ORDER_STATES } from '../../src/data'
 import { Stepper, StorefrontShell } from '../../src/components'
 import { QualityReportButton } from '../account/ReorderButton'
 import type { LatLng } from '../../src/maps/geo'
+import { Skeleton } from '../../src/components/ui/skeleton'
 import { LiveTrackMap } from './LiveTrackMap'
 
 type OrderLine = {
@@ -137,7 +138,7 @@ function TrackInner() {
         <p className="section-lead" aria-live="polite">{order?.pharmacy?.name ?? 'Matching pharmacy'} · {order?.area ?? ''}</p>
 
         {order?.deliveryOtp ? (
-          <div className="summary-card" style={{ marginTop: 16 }}>
+          <div className="summary-card track-otp-card" style={{ marginTop: 16 }}>
             <h2 className="tabular-nums">Delivery OTP: {order.deliveryOtp}</h2>
             <p className="track-note" style={{ marginTop: 6 }}>Share this code with the rider when your order arrives.</p>
           </div>
@@ -212,7 +213,15 @@ function TrackInner() {
 export default function TrackPage() {
   return (
     <StorefrontShell>
-      <Suspense fallback={<div className="wrap" style={{ padding: '40px 0' }}><p className="section-lead">Loading order…</p></div>}>
+      <Suspense
+        fallback={
+          <div className="wrap py-10">
+            <Skeleton className="mb-4 h-12 w-2/3" />
+            <Skeleton className="mb-4 h-72 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        }
+      >
         <TrackInner />
       </Suspense>
     </StorefrontShell>

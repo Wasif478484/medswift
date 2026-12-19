@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { useCart } from '../providers'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { useCart } from '../providers'
 import { Search } from '../../src/screens/Search'
-import { StorefrontShell, Toast } from '../../src/components'
+import { StorefrontShell } from '../../src/components'
 import type { AreaId, Category, Offer } from '../../src/data'
 
 export function BrowseView({
@@ -22,13 +22,6 @@ export function BrowseView({
 }) {
   const router = useRouter()
   const cart = useCart()
-  const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'warn' } | null>(null)
-
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 2500)
-    return () => window.clearTimeout(timer)
-  }, [toast])
 
   const go = (next: {
     q?: string
@@ -64,16 +57,12 @@ export function BrowseView({
           const offer = offers.find((o) => o.medicine.id === medicineId && o.pharmacy.id === pharmacyId)
           if (!offer) return
           const error = cart.add(offer)
-          setToast(
-            error
-              ? { message: error, tone: 'warn' }
-              : { message: `Added ${offer.medicine.name} to cart`, tone: 'ok' },
-          )
+          if (error) toast.error(error)
+          else toast.success(`Added ${offer.medicine.name} to cart`)
         }}
         onRx={() => router.push('/rx')}
         onResetScope={() => router.push('/browse')}
       />
-      {toast && <Toast message={toast.message} tone={toast.tone} />}
     </StorefrontShell>
   )
 }

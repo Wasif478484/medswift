@@ -9,6 +9,14 @@ import {
 } from '../data'
 import type { Medicine, PortalOrder, StockEntry } from '../data'
 import { Badge, PortalHeader } from '../components'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table'
 import { Icon } from '../icons'
 import type { IconName } from '../icons'
 
@@ -456,24 +464,24 @@ export function PharmacyPortal({
                 </label>
               </div>
               <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Medicine</th>
-                      <th>Category</th>
-                      <th className="num">Price</th>
-                      <th className="num">Stock</th>
-                      <th>Expiry</th>
-                      <th>Status</th>
-                      <th><span className="sr-only">Action</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table className="data-table">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Medicine</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead className="text-right">Stock</TableHead>
+                      <TableHead>Expiry</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead><span className="sr-only">Action</span></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {inventory.map(({ medicine, entry, qty }) => {
                       const status = stockStatus(qty)
                       return (
-                        <tr key={medicine.id}>
-                          <td>
+                        <TableRow key={medicine.id}>
+                          <TableCell>
                             <div className="table-medicine">
                               <span className={`table-dot table-dot--${medicine.tone}`} />
                               <div>
@@ -481,21 +489,21 @@ export function PharmacyPortal({
                                 <span>{medicine.pack} · {medicine.form}</span>
                               </div>
                             </div>
-                          </td>
-                          <td>{medicine.category}</td>
-                          <td className="num">{formatPKR(entry.price)}</td>
-                          <td className="num">{qty}</td>
-                          <td className={entry.expiry === 'Jan 2027' ? 'expiry-warn' : ''}>
+                          </TableCell>
+                          <TableCell>{medicine.category}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatPKR(entry.price)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{qty}</TableCell>
+                          <TableCell className={entry.expiry === 'Jan 2027' ? 'expiry-warn' : ''}>
                             {entry.expiry}
                             {entry.expiry === 'Jan 2027' && <span className="expiry-tag">Soon</span>}
-                          </td>
-                          <td>
+                          </TableCell>
+                          <TableCell>
                             <span className={`stock-badge stock-badge--${status.tone}`}>
                               <span className="live-dot" aria-hidden="true" />
                               {status.label}
                             </span>
-                          </td>
-                          <td className="num">
+                          </TableCell>
+                          <TableCell className="text-right">
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
@@ -503,12 +511,12 @@ export function PharmacyPortal({
                             >
                               Restock
                             </button>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       )
                     })}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
               {inventory.length === 0 && (
                 <p className="table-empty">No medicines match “{stockQuery}”.</p>

@@ -12,7 +12,28 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
-import { createPortal } from 'react-dom'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './components/ui/dialog'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from './components/ui/sheet'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './components/ui/dropdown-menu'
 import {
   AREAS,
   MEDICINES,
@@ -167,9 +188,6 @@ export function PackTile({
 /* Modal                                                               */
 /* ------------------------------------------------------------------ */
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-
 export function Modal({
   title,
   description,
@@ -185,95 +203,40 @@ export function Modal({
   side?: boolean
   footer?: ReactNode
 }) {
-  const titleId = useId()
-  const cardRef = useRef<HTMLDivElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
-  const closeHandler = useRef(onClose)
-  const [mounted, setMounted] = useState(false)
+  const onOpenChange = (open: boolean) => {
+    if (!open) onClose()
+  }
 
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+  if (side) {
+    return (
+      <Sheet open onOpenChange={onOpenChange}>
+        <SheetContent side="right" className="p-0">
+          <SheetHeader className="modal-head">
+            <div>
+              <SheetTitle className="modal-title">{title}</SheetTitle>
+              {description && <SheetDescription className="modal-desc">{description}</SheetDescription>}
+            </div>
+          </SheetHeader>
+          <div className="modal-body">{children}</div>
+          {footer && <div className="modal-footer">{footer}</div>}
+        </SheetContent>
+      </Sheet>
+    )
+  }
 
-  useEffect(() => {
-    closeHandler.current = onClose
-  }, [onClose])
-
-  useEffect(() => {
-    if (!mounted) return
-    const previousFocus = document.activeElement as HTMLElement | null
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    closeRef.current?.focus()
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        closeHandler.current()
-        return
-      }
-      if (event.key !== 'Tab' || !cardRef.current) return
-      const focusable = Array.from(
-        cardRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
-      ).filter((element) => element.offsetParent !== null)
-      if (focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = previousOverflow
-      previousFocus?.focus()
-    }
-  }, [mounted])
-
-  if (!mounted) return null
-
-  return createPortal(
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <div
-        ref={cardRef}
-        className={`modal-card${side ? ' modal-card--side' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
-        <div className="modal-head">
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="block max-w-[min(100%,560px)] p-0">
+        <DialogHeader className="modal-head">
           <div>
-            <h2 id={titleId} className="modal-title">
-              {title}
-            </h2>
-            {description && <p className="modal-desc">{description}</p>}
+            <DialogTitle className="modal-title">{title}</DialogTitle>
+            {description && <DialogDescription className="modal-desc">{description}</DialogDescription>}
           </div>
-          <button
-            ref={closeRef}
-            type="button"
-            className="icon-btn modal-close"
-            aria-label="Close"
-            onClick={onClose}
-          >
-            <Icon name="x" size={18} />
-          </button>
-        </div>
+        </DialogHeader>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -561,9 +524,6 @@ export function SiteHeader({
       if (notifRef.current && !notifRef.current.contains(target)) {
         setNotifOpen(false)
       }
-      if (accountRef.current && !accountRef.current.contains(target)) {
-        setAccountOpen(false)
-      }
     }
     document.addEventListener('mousedown', onPointerDown)
     return () => document.removeEventListener('mousedown', onPointerDown)
@@ -815,75 +775,67 @@ export function SiteHeader({
           </div>
 
           <div className="header-popover-wrap" ref={accountRef}>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm header-account-btn"
-              aria-expanded={accountOpen}
-              onClick={() => {
-                setAccountOpen((v) => !v)
-                setNotifOpen(false)
+            <DropdownMenu
+              open={accountOpen}
+              onOpenChange={(open) => {
+                setAccountOpen(open)
+                if (open) setNotifOpen(false)
               }}
             >
-              <Icon name="user" size={16} />
-              <span>{userEmail ? 'Account' : 'Sign in'}</span>
-              <Icon name="chevron-down" size={13} />
-            </button>
-            {accountOpen && (
-              <div className="header-popover header-popover--account" role="menu">
+              <DropdownMenuTrigger asChild>
+                <button type="button" className="btn btn-ghost btn-sm header-account-btn">
+                  <Icon name="user" size={16} />
+                  <span>{userEmail ? 'Account' : 'Sign in'}</span>
+                  <Icon name="chevron-down" size={13} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="header-popover header-popover--account">
                 {userEmail ? (
                   <>
-                    <div className="popover-user">{userEmail}</div>
-                    <Link
-                      href="/account"
-                      className="menu-item-btn"
-                      role="menuitem"
-                      onClick={() => {
-                        setAccountOpen(false)
-                        onAccount?.()
-                      }}
-                    >
-                      <Icon name="package" size={16} />
-                      <span>My orders &amp; Rx</span>
-                    </Link>
+                    <DropdownMenuLabel className="popover-user">{userEmail}</DropdownMenuLabel>
+                    <DropdownMenuItem asChild>
+                      <Link
+                        href="/account"
+                        className="menu-item-btn"
+                        onClick={() => {
+                          setAccountOpen(false)
+                          onAccount?.()
+                        }}
+                      >
+                        <Icon name="package" size={16} />
+                        <span>My orders &amp; Rx</span>
+                      </Link>
+                    </DropdownMenuItem>
                   </>
                 ) : (
-                  <Link
-                    href="/sign-in"
-                    className="menu-item-btn"
-                    role="menuitem"
-                    onClick={() => setAccountOpen(false)}
-                  >
-                    <Icon name="user" size={16} />
-                    <span>Sign in / Register</span>
-                  </Link>
+                  <DropdownMenuItem asChild>
+                    <Link href="/sign-in" className="menu-item-btn" onClick={() => setAccountOpen(false)}>
+                      <Icon name="user" size={16} />
+                      <span>Sign in / Register</span>
+                    </Link>
+                  </DropdownMenuItem>
                 )}
-                <Link
-                  href="/track"
-                  className="menu-item-btn"
-                  role="menuitem"
-                  onClick={() => setAccountOpen(false)}
-                >
-                  <Icon name="route" size={16} />
-                  <span>Track order</span>
-                </Link>
-                <div className="popover-divider" />
+                <DropdownMenuItem asChild>
+                  <Link href="/track" className="menu-item-btn" onClick={() => setAccountOpen(false)}>
+                    <Icon name="route" size={16} />
+                    <span>Track order</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <ThemeToggle />
                 {userEmail && (
                   <>
-                    <div className="popover-divider" />
-                    <Link
-                      href="/api/auth/signout"
-                      className="menu-item-btn"
-                      role="menuitem"
-                      onClick={() => setAccountOpen(false)}
-                    >
-                      <Icon name="power" size={16} />
-                      <span>Sign out</span>
-                    </Link>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <Link href="/api/auth/signout" className="menu-item-btn" onClick={() => setAccountOpen(false)}>
+                        <Icon name="power" size={16} />
+                        <span>Sign out</span>
+                      </Link>
+                    </DropdownMenuItem>
                   </>
                 )}
-              </div>
-            )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
           <button

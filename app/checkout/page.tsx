@@ -10,6 +10,7 @@ import { Badge, StorefrontShell } from '../../src/components'
 import { AddressPicker } from '../../src/components/AddressPicker'
 import type { PickedAddress } from '../../src/components/AddressPicker'
 import { Icon } from '../../src/icons'
+import { Skeleton } from '../../src/components/ui/skeleton'
 
 interface SavedAddress {
   id: string
@@ -165,7 +166,7 @@ function CheckoutInner() {
           </div>
         ) : (
           <div className="checkout-grid">
-            <div className="panel">
+            <div className="panel rounded-ms-lg border border-ms-border bg-ms-card shadow-ms-sm">
               <h2 style={{ marginBottom: 14 }}>Payment method</h2>
               <div className="pay-options">
                 <label className="pay-option is-active">
@@ -265,7 +266,7 @@ function CheckoutInner() {
 
             </div>
 
-            <div className="panel">
+            <div className="panel rounded-ms-lg border border-ms-border bg-ms-card shadow-ms-sm">
               <div className="panel-head">
                 <div>
                   <h2>Order summary</h2>
@@ -309,7 +310,16 @@ function CheckoutInner() {
 export default function CheckoutPage() {
   return (
     <StorefrontShell>
-      <Suspense fallback={<div className="wrap" style={{ padding: '40px 0' }}>Loading checkoutâ€¦</div>}>
+      <Suspense
+        fallback={
+          <div className="wrap py-10">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Skeleton className="h-72 w-full" />
+              <Skeleton className="h-72 w-full" />
+            </div>
+          </div>
+        }
+      >
         <CheckoutInner />
       </Suspense>
     </StorefrontShell>

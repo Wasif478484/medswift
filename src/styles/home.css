@@ -1541,7 +1541,7 @@
 
 .product-card:hover {
   border-color: var(--brand);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm);
 }
 
 .product-card-top {

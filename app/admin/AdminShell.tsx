@@ -3,6 +3,15 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Badge, PortalHeader } from '../../src/components'
+import { AnalyticsCharts } from './AnalyticsCharts'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../src/components/ui/table'
 import { formatPKR } from '../../src/data'
 import { Icon } from '../../src/icons'
 import type { IconName } from '../../src/icons'
@@ -225,6 +234,8 @@ export function AdminShell({
     codPendingCount: number
     codPendingValue: number
     topMisses: { query: string; searches: number }[]
+    dailyGmv: { day: string; gmv: number; orders: number }[]
+    statusCounts: { status: number; count: number }[]
   }
   liveOrders: {
     id: number
@@ -1185,8 +1196,15 @@ export function AdminShell({
                 </div>
               </div>
               <p className="panel-sub tabular-nums">
-                Based on {analytics.paidCount} paid orders Â· {analytics.reroutedCount} re-routed.
+                Based on {analytics.paidCount} paid orders · {analytics.reroutedCount} re-routed.
               </p>
+              <div style={{ marginTop: 16 }}>
+                <AnalyticsCharts
+                  dailyGmv={analytics.dailyGmv}
+                  statusCounts={analytics.statusCounts}
+                  topMisses={analytics.topMisses}
+                />
+              </div>
               <section className="panel" style={{ marginTop: 16 }}>
                 <div className="panel-head">
                   <div>
@@ -1202,17 +1220,22 @@ export function AdminShell({
                   </div>
                 ) : (
                   <div className="table-wrap">
-                    <table className="data-table">
-                      <thead><tr><th>Search query</th><th className="num">Misses</th></tr></thead>
-                      <tbody>
+                    <Table className="data-table">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Search query</TableHead>
+                          <TableHead className="text-right">Misses</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {analytics.topMisses.map((m) => (
-                          <tr key={m.query}>
-                            <td><strong>{m.query}</strong></td>
-                            <td className="num tabular-nums">{m.searches}</td>
-                          </tr>
+                          <TableRow key={m.query}>
+                            <TableCell><strong>{m.query}</strong></TableCell>
+                            <TableCell className="text-right tabular-nums">{m.searches}</TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   </div>
                 )}
               </section>

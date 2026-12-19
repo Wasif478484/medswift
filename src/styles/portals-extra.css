@@ -567,3 +567,35 @@
     gap: 10px;
   }
 }
+
+.admin-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.admin-chart-card {
+  min-width: 0;
+}
+
+.admin-chart {
+  width: 100%;
+  min-height: 220px;
+}
+
+.admin-chart-empty {
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  min-height: 220px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.admin-chart-empty strong {
+  color: var(--ink);
+}
+
+.admin-chart .recharts-cartesian-axis-tick text {
+  font-family: var(--font-mono);
+}

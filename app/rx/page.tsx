@@ -150,7 +150,25 @@ export default function RxPage() {
             </div>
           ) : null}
 
-          <form className="rx-upload-card" onSubmit={submit} noValidate>
+          <ol className="rx-steps" aria-label="Prescription review steps">
+            <li>
+              <span className="rx-step-index" aria-hidden="true">1</span>
+              <strong>Upload</strong>
+              <small>JPG, PNG, WebP or PDF up to 10 MB</small>
+            </li>
+            <li>
+              <span className="rx-step-index" aria-hidden="true">2</span>
+              <strong>Pharmacist review</strong>
+              <small>Checked against live stock</small>
+            </li>
+            <li>
+              <span className="rx-step-index" aria-hidden="true">3</span>
+              <strong>Order or track</strong>
+              <small>Continue from your account</small>
+            </li>
+          </ol>
+
+          <form className="rx-upload-card rounded-ms-lg border border-ms-border bg-ms-card shadow-ms-xs" onSubmit={submit} noValidate>
             <label
               htmlFor="rx-prescription-file"
               className={`rx-dropzone${dragging ? ' rx-dropzone--dragging' : ''}${loading ? ' rx-dropzone--disabled' : ''}`}

@@ -33,6 +33,24 @@ export async function getAdminAnalytics(db: Db) {
     .from(orders)
     .where(eq(orders.paymentStatus, 'cod_pending'))
 
+  const dailyGmv = await db
+    .select({
+      day: sql<string>`to_char(${orders.placedAt}, 'YYYY-MM-DD')`,
+      gmv: sql<number>`coalesce(sum(${orders.total}), 0)`,
+      orders: count(),
+    })
+    .from(orders)
+    .where(inArray(orders.paymentStatus, [...PAID_STATUSES]))
+    .groupBy(sql`to_char(${orders.placedAt}, 'YYYY-MM-DD')`)
+    .orderBy(sql`to_char(${orders.placedAt}, 'YYYY-MM-DD')`)
+    .limit(14)
+
+  const statusCounts = await db
+    .select({ status: orders.status, count: count() })
+    .from(orders)
+    .groupBy(orders.status)
+    .orderBy(orders.status)
+
   const paidCount = Number(agg?.paidCount ?? 0)
   const reroutedCount = Number(agg?.reroutedCount ?? 0)
   return {
@@ -45,6 +63,8 @@ export async function getAdminAnalytics(db: Db) {
     codPendingCount: Number(codPending?.count ?? 0),
     codPendingValue: Number(codPending?.value ?? 0),
     topMisses,
+    dailyGmv: dailyGmv.map((row) => ({ ...row, gmv: Number(row.gmv) })),
+    statusCounts: statusCounts.map((row) => ({ ...row })),
   }
 }
 

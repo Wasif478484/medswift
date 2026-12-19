@@ -1,10 +1,19 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import { toast } from 'sonner'
 import { AREAS, etaFor, formatPKR, sortOffers, stockStatus } from '../../../src/data'
 import type { Medicine, Offer } from '../../../src/data'
-import { Badge, Eta, PackTile, Stars, StorefrontShell, Toast, Verified } from '../../../src/components'
+import { Badge, Eta, PackTile, Stars, StorefrontShell, Verified } from '../../../src/components'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../../src/components/ui/table'
 import { Icon } from '../../../src/icons'
 import { useCart } from '../../providers'
 
@@ -22,14 +31,7 @@ export function MedicineDetailView({
   offers: Offer[]
 }) {
   const cart = useCart()
-  const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'warn' } | null>(null)
   const areaLabel = AREAS.find((a) => a.id === cart.area)?.short ?? 'Gulshan-e-Iqbal'
-
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 2600)
-    return () => window.clearTimeout(timer)
-  }, [toast])
 
   const liveOffers = useMemo(() => {
     const updated = offers.map((offer) => {
@@ -45,11 +47,8 @@ export function MedicineDetailView({
 
   const handleAdd = (offer: Offer) => {
     const error = cart.add(offer)
-    setToast(
-      error
-        ? { message: error, tone: 'warn' }
-        : { message: `Added ${medicine.name} from ${offer.pharmacy.name}`, tone: 'ok' },
-    )
+    if (error) toast.error(error)
+    else toast.success(`Added ${medicine.name} from ${offer.pharmacy.name}`)
   }
 
   return (
@@ -157,23 +156,23 @@ export function MedicineDetailView({
               </div>
             ) : (
               <div className="table-wrap">
-                <table className="data-table med-compare-table">
-                  <thead>
-                    <tr>
-                      <th>Pharmacy</th>
-                      <th>Distance &amp; ETA</th>
-                      <th>Stock &amp; Expiry</th>
-                      <th className="num">Price</th>
-                      <th className="num">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table className="med-compare-table">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Pharmacy</TableHead>
+                      <TableHead>Distance &amp; ETA</TableHead>
+                      <TableHead>Stock &amp; Expiry</TableHead>
+                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {liveOffers.map((offer) => {
                       const status = stockStatus(offer.qty)
                       const inCartQty = cart.qtyFor(medicine.id, offer.pharmacy.id)
                       return (
-                        <tr key={offer.pharmacy.id}>
-                          <td>
+                        <TableRow key={offer.pharmacy.id}>
+                          <TableCell>
                             <div className="compare-pharmacy">
                               <div className="compare-pharmacy-top">
                                 <strong>{offer.pharmacy.name}</strong>
@@ -183,14 +182,14 @@ export function MedicineDetailView({
                                 {offer.pharmacy.area} · <Stars rating={offer.pharmacy.rating} compact />
                               </span>
                             </div>
-                          </td>
-                          <td>
+                          </TableCell>
+                          <TableCell>
                             <div className="compare-eta">
                               <strong className="tabular-nums">{offer.distanceKm.toFixed(1)} km</strong>
                               <span><Eta km={offer.distanceKm} /></span>
                             </div>
-                          </td>
-                          <td>
+                          </TableCell>
+                          <TableCell>
                             <div className="compare-stock">
                               <span className={`stock-badge stock-badge--${status.tone}`}>
                                 <span className="live-dot" aria-hidden="true" />
@@ -198,13 +197,13 @@ export function MedicineDetailView({
                               </span>
                               <span>Exp. {offer.expiry}</span>
                             </div>
-                          </td>
-                          <td className="num">
+                          </TableCell>
+                          <TableCell className="text-right">
                             <strong className="offer-price tabular-nums">
                               {formatPKR(offer.price)}
                             </strong>
-                          </td>
-                          <td className="num">
+                          </TableCell>
+                          <TableCell className="text-right">
                             <div className="compare-action">
                               {inCartQty > 0 ? (
                                 <div className="qty">
@@ -235,18 +234,17 @@ export function MedicineDetailView({
                                 </button>
                               )}
                             </div>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       )
                     })}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             )}
           </section>
         </div>
       </section>
-      {toast && <Toast message={toast.message} tone={toast.tone} />}
     </StorefrontShell>
   )
 }

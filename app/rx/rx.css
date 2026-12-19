@@ -68,6 +68,48 @@
   min-height: 44px;
 }
 
+.rx-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.rx-steps li {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.rx-step-index {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rx-steps strong {
+  font-size: 0.8125rem;
+  color: var(--ink);
+}
+
+.rx-steps small {
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
 .rx-upload-card {
   display: grid;
   gap: 16px;
@@ -214,6 +256,10 @@
   .rx-guest-banner .text-link {
     grid-column: 2;
     justify-self: start;
+  }
+
+  .rx-steps {
+    grid-template-columns: 1fr;
   }
 
   .rx-upload-card {

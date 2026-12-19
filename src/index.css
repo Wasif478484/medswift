@@ -4,6 +4,46 @@
 @import './styles/screens.css';
 @import './styles/portal.css';
 @import './styles/portals-extra.css';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css';
+
+/* Tailwind utilities are namespaced so they cannot shadow primitive tokens.
+   inline keeps dark-mode and subtree token overrides live at the point of use. */
+@theme inline {
+  --color-ms-background: var(--paper);
+  --color-ms-foreground: var(--ink);
+  --color-ms-card: var(--surface);
+  --color-ms-card-2: var(--surface-2);
+  --color-ms-popover: var(--surface);
+  --color-ms-primary: var(--brand);
+  --color-ms-primary-deep: var(--brand-deep);
+  --color-ms-primary-soft: var(--brand-soft);
+  --color-ms-primary-foreground: var(--on-brand);
+  --color-ms-secondary: var(--surface-2);
+  --color-ms-secondary-foreground: var(--ink);
+  --color-ms-muted: var(--muted);
+  --color-ms-muted-2: var(--muted-2);
+  --color-ms-border: var(--line);
+  --color-ms-border-strong: var(--line-strong);
+  --color-ms-accent: var(--accent);
+  --color-ms-accent-soft: var(--accent-soft);
+  --color-ms-success: var(--success);
+  --color-ms-success-soft: var(--success-soft);
+  --color-ms-warning: var(--warning);
+  --color-ms-warning-soft: var(--warning-soft);
+  --color-ms-destructive: var(--accent);
+  --color-ms-ring: var(--brand);
+  --font-ms-sans: var(--font-sans);
+  --font-ms-mono: var(--font-mono);
+  --radius-ms-sm: var(--radius-sm);
+  --radius-ms: var(--radius);
+  --radius-ms-lg: var(--radius-lg);
+  --radius-ms-xl: var(--radius-xl);
+  --shadow-ms-xs: var(--shadow-xs);
+  --shadow-ms-sm: var(--shadow-sm);
+  --shadow-ms-md: var(--shadow-md);
+  --shadow-ms-lg: var(--shadow-lg);
+}
 
 :root {
   font-family: var(--font-sans);

@@ -1,15 +1,15 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { Home } from '../src/screens/Home'
-import { StorefrontShell, Toast } from '../src/components'
+import { StorefrontShell } from '../src/components'
 import { useCart } from './providers'
 import type { Offer } from '../src/data'
 
 export function HomeClient({ offers: initialOffers }: { offers: Offer[] }) {
   const cart = useCart()
   const [offers, setOffers] = useState<Offer[]>(initialOffers)
-  const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'warn' } | null>(null)
 
   useEffect(() => {
     if (cart.area === 'gulshan') {
@@ -28,12 +28,6 @@ export function HomeClient({ offers: initialOffers }: { offers: Offer[] }) {
     return () => controller.abort()
   }, [cart.area, initialOffers])
 
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 2600)
-    return () => window.clearTimeout(timer)
-  }, [toast])
-
   return (
     <StorefrontShell>
       <Home
@@ -41,14 +35,10 @@ export function HomeClient({ offers: initialOffers }: { offers: Offer[] }) {
         offers={offers}
         onAdd={(offer) => {
           const error = cart.add(offer)
-          setToast(
-            error
-              ? { message: error, tone: 'warn' }
-              : { message: `Added ${offer.medicine.name} to cart`, tone: 'ok' },
-          )
+          if (error) toast.error(error)
+          else toast.success(`Added ${offer.medicine.name} to cart`)
         }}
       />
-      {toast && <Toast message={toast.message} tone={toast.tone} />}
     </StorefrontShell>
   )
 }

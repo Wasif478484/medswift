@@ -2,6 +2,7 @@
 import { IBM_Plex_Mono, Schibsted_Grotesk } from 'next/font/google'
 import Script from 'next/script'
 import { CartProvider } from './providers'
+import { Toaster } from '../src/components/ui/sonner'
 import { isDemoMode } from '../src/demo'
 import 'leaflet/dist/leaflet.css'
 import '../src/index.css'
@@ -61,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         )}
         <CartProvider>{children}</CartProvider>
+        <Toaster />
       </body>
     </html>
   )

@@ -19,6 +19,13 @@ import {
   Verified,
 } from '../components'
 import { Icon } from '../icons'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select'
 import { useCart } from '../../app/providers'
 
 type RxFilter = 'all' | 'otc' | 'rx'
@@ -115,16 +122,20 @@ function FilterPanel({
 
       <div className="filter-block">
         <label className="filter-label" htmlFor="pharmacy-filter"><strong>Pharmacy</strong></label>
-        <select
-          id="pharmacy-filter"
-          value={pharmacyFilter ?? ''}
-          onChange={(event) => onPharmacy(event.target.value || null)}
+        <Select
+          value={pharmacyFilter ?? 'all'}
+          onValueChange={(value) => onPharmacy(value === 'all' ? null : value)}
         >
-          <option value="">All pharmacies</option>
-          {PHARMACIES.map((item) => (
-            <option key={item.id} value={item.id}>{item.name}</option>
-          ))}
-        </select>
+          <SelectTrigger id="pharmacy-filter" aria-label="Filter by pharmacy">
+            <SelectValue placeholder="All pharmacies" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All pharmacies</SelectItem>
+            {PHARMACIES.map((item) => (
+              <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="filter-block">
@@ -353,20 +364,17 @@ export function Search({
               <span className="tabular-nums">
                 <strong>{offers.length}</strong> live {offers.length === 1 ? 'offer' : 'offers'}
               </span>
-              <label className="sort-select">
-                <span className="sr-only">Sort results</span>
-                <select
-                  value={sort}
-                  onChange={(event) => setSort(event.target.value as SortMode)}
-                  aria-label="Sort results"
-                >
-                  <option value="best">Best match</option>
-                  <option value="cheapest">Lowest price</option>
-                  <option value="fastest">Fastest delivery</option>
-                  <option value="nearest">Nearest first</option>
-                </select>
-                <Icon name="chevron-down" size={14} />
-              </label>
+              <Select value={sort} onValueChange={(value) => setSort(value as SortMode)}>
+                <SelectTrigger className="w-44" aria-label="Sort results">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="best">Best match</SelectItem>
+                  <SelectItem value="cheapest">Lowest price</SelectItem>
+                  <SelectItem value="fastest">Fastest delivery</SelectItem>
+                  <SelectItem value="nearest">Nearest first</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             {offers.length === 0 ? (
