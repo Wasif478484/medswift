@@ -11,6 +11,7 @@ import {
 } from '../../../src/db/prescriptions'
 import { logAudit } from '../../../src/db/audit'
 import { safeStorageName, sniffFileType } from '../../../src/db/security'
+import { rateLimitResponse } from '../../../src/rate-limit'
 
 const MAX_BYTES = 10 * 1024 * 1024
 const PRIVATE_DIR = join(process.cwd(), 'var', 'prescriptions')
@@ -23,12 +24,16 @@ async function customerEmail(request: Request) {
 }
 
 export async function GET(request: Request) {
+  const limited = rateLimitResponse(request, { key: 'prescriptions-read', limit: 120, windowMs: 60_000 })
+  if (limited) return limited
   const email = await customerEmail(request)
   if (!email) return Response.json({ error: 'Unauthorized' }, { status: 401 })
   return Response.json(await listCustomerPrescriptions(await getDb(), email))
 }
 
 export async function POST(request: Request) {
+  const limited = rateLimitResponse(request, { key: 'prescriptions-write', limit: 60, windowMs: 60_000 })
+  if (limited) return limited
   const caller = await customerEmail(request)
 
   const declaredLength = Number(request.headers.get('content-length') ?? '0')

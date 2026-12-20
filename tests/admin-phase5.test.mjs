@@ -110,6 +110,24 @@ test('analytics derives money and rejection metrics from orders and searches', a
   assert.deepEqual(metrics.topMisses[0], { query: 'aspirin', searches: 2 })
 })
 
+test('analytics exposes daily GMV and orders-by-status groupings', async () => {
+  const db = await createTestDb()
+  await paidOrder(db, { id: 'C1', subtotal: 1200, status: 'paid', commission: 120 })
+  await paidOrder(db, { id: 'C2', subtotal: 800, status: 'delivered', commission: 80 })
+  await paidOrder(db, { id: 'C3', subtotal: 500, status: 'cod_pending', commission: 0 })
+  await db.update(orders).set({ status: 5 }).where(eq(orders.orderNumber, 'C2'))
+
+  const metrics = await getAdminAnalytics(db)
+  assert.ok(Array.isArray(metrics.dailyGmv))
+  assert.equal(metrics.dailyGmv.length, 1)
+  assert.match(metrics.dailyGmv[0].day, /^\d{4}-\d{2}-\d{2}$/)
+  assert.equal(metrics.dailyGmv[0].gmv, 2000)
+
+  const statuses = Object.fromEntries(metrics.statusCounts.map((row) => [row.status, row.count]))
+  assert.equal(statuses[0], 2)
+  assert.equal(statuses[5], 1)
+})
+
 test('payout helpers settle only eligible pharmacy orders and zero rider unpaid earnings', async () => {
   const db = await createTestDb()
   const [eligible] = await paidOrder(db, { id: 'P1', subtotal: 1000, status: 'paid', commission: 100 })

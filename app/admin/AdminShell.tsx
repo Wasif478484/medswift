@@ -254,12 +254,25 @@ export function AdminShell({
   const [notice, setNotice] = useState<string | null>(null)
   const [editingMedicineId, setEditingMedicineId] = useState<string | null>(null)
   const [auditSearch, setAuditSearch] = useState('')
+  const [auditActor, setAuditActor] = useState('')
   const [auditAction, setAuditAction] = useState('')
-  const visibleAudit = auditEntries.filter(
+  const [auditEntity, setAuditEntity] = useState('')
+  const [auditPage, setAuditPage] = useState(1)
+  const AUDIT_PAGE_SIZE = 10
+
+  const filteredAudit = auditEntries.filter(
     (e) =>
       (!auditAction || e.action === auditAction) &&
+      (!auditEntity || e.entityType === auditEntity) &&
+      (!auditActor || (e.actorEmail ?? '').toLowerCase().includes(auditActor.trim().toLowerCase())) &&
       (!auditSearch ||
         `${e.actorEmail} ${e.action} ${e.entityType} ${e.entityId}`.toLowerCase().includes(auditSearch.toLowerCase())),
+  )
+  const auditPageCount = Math.max(1, Math.ceil(filteredAudit.length / AUDIT_PAGE_SIZE))
+  const currentAuditPage = Math.min(auditPage, auditPageCount)
+  const pagedAudit = filteredAudit.slice(
+    (currentAuditPage - 1) * AUDIT_PAGE_SIZE,
+    currentAuditPage * AUDIT_PAGE_SIZE,
   )
 
   const runAction = (fn: () => Promise<unknown>, msg?: string) => {
@@ -1247,21 +1260,40 @@ export function AdminShell({
               <div className="panel-head">
                 <div>
                   <h2>Audit log</h2>
-                  <p className="panel-sub tabular-nums">{visibleAudit.length} of {auditEntries.length} entries</p>
+                  <p className="panel-sub tabular-nums">
+                    {filteredAudit.length} of {auditEntries.length} entries
+                  </p>
                 </div>
               </div>
               <div className="portal-order-actions" style={{ flexWrap: 'wrap', marginBottom: 16 }}>
                 <input
+                  value={auditActor}
+                  onChange={(e) => {
+                    setAuditActor(e.target.value)
+                    setAuditPage(1)
+                  }}
+                  placeholder="Actor email"
+                  aria-label="Filter by actor email"
+                  className="field-input"
+                  style={{ width: 200 }}
+                />
+                <input
                   value={auditSearch}
-                  onChange={(e) => setAuditSearch(e.target.value)}
-                  placeholder="Search actor, action or entity"
+                  onChange={(e) => {
+                    setAuditSearch(e.target.value)
+                    setAuditPage(1)
+                  }}
+                  placeholder="Search action or entity id"
                   aria-label="Search audit log"
                   className="field-input"
-                  style={{ width: 240 }}
+                  style={{ width: 220 }}
                 />
                 <select
                   value={auditAction}
-                  onChange={(e) => setAuditAction(e.target.value)}
+                  onChange={(e) => {
+                    setAuditAction(e.target.value)
+                    setAuditPage(1)
+                  }}
                   aria-label="Filter by action"
                   className="field-input"
                   style={{ width: 180 }}
@@ -1271,6 +1303,21 @@ export function AdminShell({
                     <option key={a} value={a}>{a}</option>
                   ))}
                 </select>
+                <select
+                  value={auditEntity}
+                  onChange={(e) => {
+                    setAuditEntity(e.target.value)
+                    setAuditPage(1)
+                  }}
+                  aria-label="Filter by entity type"
+                  className="field-input"
+                  style={{ width: 160 }}
+                >
+                  <option value="">All entities</option>
+                  {Array.from(new Set(auditEntries.map((e) => e.entityType))).map((type) => (
+                    <option key={type} value={type}>{type}</option>
+                  ))}
+                </select>
               </div>
               <div className="table-wrap">
                 <table className="data-table">
@@ -1278,21 +1325,42 @@ export function AdminShell({
                     <tr><th>Actor</th><th>Action</th><th>Entity</th><th>Date</th></tr>
                   </thead>
                   <tbody>
-                    {visibleAudit.length === 0 ? (
+                    {pagedAudit.length === 0 ? (
                       <tr><td colSpan={4} className="panel-sub">No matching entries.</td></tr>
-                    ) : visibleAudit.map((e) => (
+                    ) : pagedAudit.map((e) => (
                       <tr key={e.id}>
                         <td>
                           <strong>{e.actorEmail ?? 'system'}</strong>
-                          <br /><span className="panel-sub">{e.actorRole ?? 'â€”'}</span>
+                          <br /><span className="panel-sub">{e.actorRole ?? 'unknown'}</span>
                         </td>
                         <td className="mono-cell">{e.action}</td>
-                        <td className="mono-cell">{e.entityType}{e.entityId ? ` Â· ${e.entityId}` : ''}</td>
+                        <td className="mono-cell">{e.entityType}{e.entityId ? ` · ${e.entityId}` : ''}</td>
                         <td className="mono-cell tabular-nums">{e.createdAt.slice(0, 19).replace('T', ' ')}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+              </div>
+              <div className="portal-order-actions" style={{ marginTop: 16 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={currentAuditPage <= 1}
+                  onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </button>
+                <span className="panel-sub tabular-nums">
+                  Page {currentAuditPage} of {auditPageCount}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={currentAuditPage >= auditPageCount}
+                  onClick={() => setAuditPage((p) => Math.min(auditPageCount, p + 1))}
+                >
+                  Next
+                </button>
               </div>
             </section>
           )}

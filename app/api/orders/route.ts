@@ -7,8 +7,11 @@ import { releaseExpiredReservations } from '../../../src/db/payments'
 import { isValidCoords } from '../../../src/pricing'
 import { notifyPharmacyOrderPlaced } from '../../../src/db/notifications'
 import { listCustomerOrderIds } from '../../../src/db/customers'
+import { rateLimitResponse } from '../../../src/rate-limit'
 
 export async function GET(request: Request) {
+  const limited = rateLimitResponse(request, { key: 'orders-read', limit: 120, windowMs: 60_000 })
+  if (limited) return limited
   const session = await auth()
   let email = session?.user?.email ?? null
   if (!email) email = (await claimsFromRequest(request))?.email ?? null
@@ -20,6 +23,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const limited = rateLimitResponse(request, { key: 'orders-write', limit: 120, windowMs: 60_000 })
+  if (limited) return limited
   let body: unknown
   try {
     body = await request.json()

@@ -1,6 +1,6 @@
 # MedSwift Pharmacy Network — System Design
 
-How the shipped application is structured today. Visual tokens and component styling live in `DESIGN.md`; domain terms in `GLOSSARY.md`; architecture decisions in `docs/adr/`. This supersedes the original Vite prototype description.
+How the shipped application is structured today: Next.js App Router, Drizzle ORM, Auth.js v5, COD checkout and Leaflet tracking. Visual tokens and component styling live in `DESIGN.md`; domain terms in `GLOSSARY.md`; architecture decisions in `docs/adr/`.
 
 ## 1. Scope
 
@@ -9,9 +9,9 @@ MedSwift is a multi-pharmacy medicine marketplace for Karachi with four authenti
 - **Customer** — search live stock, compare pharmacy offers, build a single-pharmacy basket, COD checkout, track an order, upload a private prescription, review pharmacist notes, and convert an approved prescription into an order.
 - **Pharmacy** — per-pharmacy inventory and prices, store status, order queue with legal transitions, prescription review scoped to the assigned pharmacy.
 - **Rider** — ready-job pool plus assigned deliveries, accept and complete with ownership checks.
-- **Admin** — DB-derived operational metrics, pharmacy verification, flags, staff/roles, prescription assignment, audit-log writes.
+- **Admin** — DB-derived operational metrics and Recharts analytics, pharmacy verification, flags, staff/roles, prescription assignment, audit-log writes with action/actor/entity filters and pagination.
 
-Not yet production: card/wallet payments, dispatch/proof-of-delivery, reservation expiry, address-aware checkout, malware scanning, full retention, and real pharmacy/prescriber verification. See `docs/superpowers/plans/2026-12-08-medswift-real-working-version.md`. `DEMO_MODE=1` is a disposable public prototype and must never hold real patient data.
+Not yet production: card/wallet payments, dispatch/proof-of-delivery, reservation expiry for legacy pending-payment orders, malware scanning, full retention, and real pharmacy/prescriber verification. See `docs/superpowers/plans/2026-12-08-medswift-real-working-version.md`. `DEMO_MODE=1` is a disposable public prototype and must never hold real patient data.
 
 ## 2. Technology stack
 
@@ -23,7 +23,10 @@ Not yet production: card/wallet payments, dispatch/proof-of-delivery, reservatio
 | Auth | Auth.js v5 (NextAuth beta), JWT sessions, Resend magic links, Google (when configured), signed Bearer JWTs for staff mobile |
 | Storage | Private Vercel Blob for prescription files; access-checked download route |
 | Email | Resend (magic link + staff OTP); console magic link only outside production |
-| Styling | Hand-written CSS with three-layer design tokens; custom SVG icons |
+| Styling | Tailwind CSS v4 mapped to three-layer design tokens, shadcn/ui (Radix) primitives, custom SVG icons; `npm run validate:tokens` |
+| Maps | Leaflet + OpenStreetMap tiles, Photon/Nominatim geocoding, OSRM routing with a straight-line fallback |
+| Charts | Recharts for admin analytics, styled from semantic CSS tokens |
+| Rate limiting | Shared per-IP helper on `/api/auth/*`, `/api/orders`, `/api/prescriptions`; existing per-email OTP limits remain |
 | Mobile | Separate Expo Router app in `apps/mobile` / its own repository |
 
 ## 3. Directory structure

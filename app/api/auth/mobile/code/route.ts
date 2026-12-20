@@ -7,12 +7,15 @@ import { getStaffRole } from '../../../../../src/db/staff'
 import { isStaffRole } from '../../../../../src/auth-guards'
 import { logAudit } from '../../../../../src/db/audit'
 import { verificationTokens } from '../../../../../src/db/schema'
+import { rateLimitResponse } from '../../../../../src/rate-limit'
 
 const CODE_TTL_MS = 10 * 60 * 1000
 const MAX_CODES_PER_WINDOW = 5
 const requests = new Map<string, { count: number; resetAt: number }>()
 
 export async function POST(request: Request) {
+  const limited = rateLimitResponse(request, { key: 'auth-mobile-code', limit: 60, windowMs: 60_000 })
+  if (limited) return limited
   let email = ''
   try {
     const body = await request.json()

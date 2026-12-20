@@ -6,12 +6,15 @@ import { signMobileToken } from '../../../../../src/auth-mobile'
 import { isStaffRole } from '../../../../../src/auth-guards'
 import { logAudit } from '../../../../../src/db/audit'
 import { verificationTokens } from '../../../../../src/db/schema'
+import { rateLimitResponse } from '../../../../../src/rate-limit'
 
 const CODE_TTL_MS = 10 * 60 * 1000
 const MAX_ATTEMPTS = 10
 const attempts = new Map<string, { count: number; resetAt: number }>()
 
 export async function POST(request: Request) {
+  const limited = rateLimitResponse(request, { key: 'auth-mobile-token', limit: 60, windowMs: 60_000 })
+  if (limited) return limited
   let email = ''
   let code = ''
   try {
