@@ -26,6 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const role = session?.user?.role ?? claims?.role ?? null
   const isOwner = !!callerEmail && prescription.customerEmail === callerEmail
   const staff = await requireApiRole(request, 'pharmacy', 'admin')
+  // A pharmacy may read only its assigned review, never another store's prescription.
   const isReviewer =
     !!staff &&
     (staff.role === 'admin' ||

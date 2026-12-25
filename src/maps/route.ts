@@ -27,6 +27,7 @@ export function parseOsrmRoute(json: unknown): RouteResult | null {
   const route = (json as OsrmResponse)?.routes?.[0]
   const coordinates = route?.geometry?.coordinates
   if (!Array.isArray(coordinates) || coordinates.length < 2) return null
+  // OSRM returns GeoJSON as [longitude, latitude]; Leaflet expects the reverse.
   const path = coordinates.map(([lng, lat]) => ({ lat, lng }))
   const distanceKm =
     typeof route?.distance === 'number' ? Math.round(route.distance / 100) / 10 : pathDistanceKm(path)

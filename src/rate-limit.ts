@@ -18,6 +18,7 @@ const buckets = new Map<string, Bucket>()
 const MAX_BUCKETS = 1_000
 
 export function clientIp(request: Request) {
+  // The first forwarded address is the original client; later hops are proxies.
   const forwarded = request.headers.get('x-forwarded-for')
   if (forwarded) return forwarded.split(',')[0].trim() || 'local'
   return request.headers.get('x-real-ip')?.trim() || 'local'

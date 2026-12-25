@@ -3,6 +3,7 @@ import { flags, medicines, pharmacies, schema, staff, stockEntries, verification
 import type { Db } from './types'
 
 export async function seed(db: Db) {
+  // Seeding must never overwrite live catalogue, pharmacy or staff rows.
   await db
     .insert(medicines)
     .values(

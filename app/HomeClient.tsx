@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { HeroReveal } from '../src/screens/HeroReveal'
 import { Home } from '../src/screens/Home'
 import { StorefrontShell } from '../src/components'
 import { useCart } from './providers'
@@ -30,6 +31,7 @@ export function HomeClient({ offers: initialOffers }: { offers: Offer[] }) {
 
   return (
     <StorefrontShell>
+      <HeroReveal offers={offers} area={cart.area} />
       <Home
         area={cart.area}
         offers={offers}

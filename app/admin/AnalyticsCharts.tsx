@@ -18,6 +18,7 @@ type DailyGmv = { day: string; gmv: number; orders: number }
 type StatusCount = { status: number; count: number }
 type TopMiss = { query: string; searches: number }
 
+// Recharts writes these inline, so CSS variables keep tooltips in the active theme.
 const tooltipStyle = {
   background: 'var(--surface)',
   border: '1px solid var(--line)',

@@ -4,6 +4,7 @@
 @import './styles/screens.css';
 @import './styles/portal.css';
 @import './styles/portals-extra.css';
+@import './styles/hero-reveal.css';
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css';
 
