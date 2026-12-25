@@ -1394,7 +1394,7 @@
   padding: 20px 0 64px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 44px;
 }
 
 .home-top {
@@ -1408,11 +1408,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 20px;
+  padding: 18px 22px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: 16px;
   background: var(--surface);
   box-shadow: var(--shadow-xs);
+  transition:
+    border-color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
+}
+
+.rx-action-banner:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .rx-action-copy {
@@ -1611,6 +1619,22 @@
   margin-top: auto;
 }
 
+.product-card-stage {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.product-add-btn {
+  border-radius: 999px;
+  padding-inline: 14px;
+}
+
 .product-price-wrap {
   display: flex;
   flex-direction: column;
@@ -1632,6 +1656,104 @@
   text-decoration: underline;
 }
 
+/* Editorial landing bands below catalog */
+
+.landing-serif-head {
+  font-size: clamp(1.85rem, 1.2rem + 2.2vw, 2.85rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.landing-serif {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.1em;
+  color: var(--brand);
+}
+
+.landing-serif--light {
+  color: var(--hero-accent);
+}
+
+.landing-how {
+  padding: 64px 0;
+}
+
+.landing-pharmacies {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.landing-pharmacies .pharmacy-card {
+  border-radius: 16px;
+  padding: 20px;
+  transition:
+    transform 0.24s var(--ease),
+    border-color 0.24s var(--ease),
+    box-shadow 0.24s var(--ease);
+}
+
+.landing-pharmacies .pharmacy-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.landing-rx-wrap {
+  padding-bottom: 12px;
+}
+
+.landing-rx-band {
+  padding: 48px 44px;
+  border-radius: 24px;
+  border: 1px solid var(--hero-line);
+  background:
+    radial-gradient(620px circle at 12% 0%, var(--hero-glow), transparent 68%),
+    var(--hero-bg);
+}
+
+.landing-rx-band .rx-copy .display {
+  font-size: clamp(1.9rem, 1.2rem + 2vw, 2.85rem);
+  line-height: 1.08;
+}
+
+.landing-rx-band .rx-actions .btn-light {
+  border-radius: 999px;
+  padding-inline: 22px;
+  min-height: 44px;
+  background: var(--hero-cta-bg);
+  color: var(--hero-cta-fg);
+}
+
+.landing-rx-band .rx-actions .btn-light:hover {
+  box-shadow: 0 0 24px var(--hero-glow);
+}
+
+/* Native CSS scroll-driven reveal (progressive enhancement) */
+
+@keyframes landingRise {
+  from {
+    opacity: 0.25;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .landing-reveal {
+      animation: landingRise auto linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 65%;
+    }
+  }
+}
+
 @media (max-width: 760px) {
   .rx-action-banner {
     flex-direction: column;
@@ -1649,5 +1771,14 @@
   .catalog-head {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .landing-how {
+    padding: 44px 0;
+  }
+
+  .landing-rx-band {
+    padding: 32px 22px;
+    border-radius: 20px;
   }
 }

@@ -31,7 +31,15 @@ export function HomeClient({ offers: initialOffers }: { offers: Offer[] }) {
 
   return (
     <StorefrontShell>
-      <HeroReveal offers={offers} area={cart.area} />
+      <HeroReveal
+        offers={offers}
+        area={cart.area}
+        onAdd={(offer) => {
+          const error = cart.add(offer)
+          if (error) toast.error(error)
+          else toast.success(`Added ${offer.medicine.name} to cart`)
+        }}
+      />
       <Home
         area={cart.area}
         offers={offers}

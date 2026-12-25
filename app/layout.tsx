@@ -1,5 +1,5 @@
-﻿import type { Metadata } from 'next'
-import { IBM_Plex_Mono, Schibsted_Grotesk } from 'next/font/google'
+import type { Metadata } from 'next'
+import { IBM_Plex_Mono, Instrument_Serif, Schibsted_Grotesk } from 'next/font/google'
 import Script from 'next/script'
 import { CartProvider } from './providers'
 import { Toaster } from '../src/components/ui/sonner'
@@ -16,6 +16,13 @@ const mono = IBM_Plex_Mono({
   subsets: ['latin'],
   weight: ['400', '500'],
   variable: '--ms-font-mono',
+  display: 'swap',
+})
+const serif = Instrument_Serif({
+  subsets: ['latin'],
+  weight: ['400'],
+  style: ['normal', 'italic'],
+  variable: '--ms-font-serif',
   display: 'swap',
 })
 
@@ -46,7 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-theme="light"
-      className={`${sans.variable} ${mono.variable}`}
+      className={`${sans.variable} ${mono.variable} ${serif.variable}`}
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >

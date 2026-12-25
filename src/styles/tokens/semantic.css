@@ -40,6 +40,25 @@
   --fixed-white: var(--color-white);
   --on-fixed-white: var(--color-ink-950);
 
+  --hero-bg: var(--color-emerald-950);
+  --hero-bg-2: var(--color-emerald-900);
+  --hero-fg: var(--color-hero-ink);
+  --hero-fg-muted: var(--color-hero-muted);
+  --hero-fg-dim: var(--color-hero-dim);
+  --hero-accent: var(--color-emerald-400);
+  --hero-line: var(--color-hero-line);
+  --hero-line-strong: var(--color-hero-line-strong);
+  --hero-glass: var(--color-hero-glass);
+  --hero-glass-strong: var(--color-hero-glass-strong);
+  --hero-chip: var(--color-hero-chip);
+  --hero-glow: var(--color-hero-glow);
+  --hero-scrim-1: var(--color-hero-scrim-1);
+  --hero-scrim-2: var(--color-hero-scrim-2);
+  --hero-scrim-3: var(--color-hero-scrim-3);
+  --hero-scrim-bottom: var(--color-hero-scrim-bottom);
+  --hero-cta-bg: var(--color-hero-ink);
+  --hero-cta-fg: var(--color-emerald-950);
+
   --radius-sm: 4px;
   --radius: 8px;
   --radius-lg: 12px;
@@ -50,6 +69,7 @@
   --shadow-lg: 0 40px 90px -40px var(--color-shadow-4);
   --font-sans: var(--ms-font-sans), 'Schibsted Grotesk', system-ui, sans-serif;
   --font-display: var(--ms-font-sans), 'Schibsted Grotesk', system-ui, sans-serif;
+  --font-serif: var(--ms-font-serif), 'Instrument Serif', Georgia, serif;
   --font-mono: var(--ms-font-mono), 'IBM Plex Mono', monospace;
   --header-h: 68px;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
